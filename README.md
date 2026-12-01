@@ -21,6 +21,17 @@ The first build downloads its dependencies. The demo itself runs on loopback ins
 3. The service restarts and the mock gateway records one send.
 4. The demo opens a database backup and checks the published delivery is in it.
 
+## Install the full server
+
+On a fresh Ubuntu server with systemd, download the tagged installer and run it. It selects the AMD64 or ARM64 binary, verifies the checksum, starts a persistent service and makes the first `preview_post` call with a read-only MCP client.
+
+```bash
+curl -fsSLo social-mcp-setup.sh https://github.com/carlosmezquita/social-mcp/releases/download/v0.1.0/setup.sh
+bash social-mcp-setup.sh
+```
+
+Press Enter through the prompts for a local preview. To connect your own MCP client or add social accounts, follow the [guided setup](docs/guided-setup.md). [Linux downloads and checksums](https://github.com/carlosmezquita/social-mcp/releases/tag/v0.1.0)
+
 ## Connect real accounts
 
 Start with one account on an Ubuntu server. The [installation guide](docs/deployment.md) walks through generating private configuration, connecting a provider, and previewing a first post. A new agent starts read-only. The operator chooses which accounts it can publish to and which WhatsApp chats it can address.
