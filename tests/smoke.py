@@ -104,7 +104,9 @@ def run_smoke(binary, caddy):
 
 
 def exercise(binary, caddy, scratch, provider, native_port, tls_port):
-    env = os.environ | {
+    env = {
+        "PATH": os.environ.get("PATH", os.defpath),
+        "HOME": str(scratch),
         "PUBLIC_BASE_URL": ORIGIN,
         "HTTP_LISTEN_ADDRESS": f"127.0.0.1:{native_port}",
         "SQLITE_PATH": str(scratch / "social.db"),
@@ -113,7 +115,8 @@ def exercise(binary, caddy, scratch, provider, native_port, tls_port):
         "CREDENTIAL_ENCRYPTION_KEY": base64.b64encode(b"a" * 32).decode(),
         "WAHA_BASE_URL": f"http://127.0.0.1:{provider.server_port}",
         "WAHA_API_KEY": "stub-key",
-        "WAHA_PREVIEW_HOSTS": "example.com",
+        "WAHA_PREVIEW_HOSTS": "example.invalid",
+        "WAHA_PUBLIC_OG_PREVIEWS": "0",
         "SMOKE_OPERATOR_TOKEN": TOKEN,
         "LINKEDIN_CLIENT_ID": "mock-linkedin-app",
         "LINKEDIN_CLIENT_SECRET": "mock-linkedin-secret",
@@ -179,22 +182,30 @@ def exercise(binary, caddy, scratch, provider, native_port, tls_port):
                 assert request(browser_url.removeprefix(ORIGIN), auth=False)[0] == 303
                 assert request("/oauth/linkedin/callback?code=mock&state=bad", auth=False)[0] == 400
 
+                print("1. MCP connected over HTTPS. The demo has one synthetic WhatsApp recipient.")
                 due = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=4)
                 schedule = {
                     "idempotency_key": "smoke-test-scheduled",
                     "scheduled_at": due.isoformat(),
                     "targets": [{"platform": "whatsapp", "account_id": "wa",
-                                 "recipient_id": RECIPIENT, "url": "https://example.com/"}],
+                                 "recipient_id": RECIPIENT, "text": "Society careers evening",
+                                 "url": "https://example.invalid/careers"}],
                 }
-                status, body = request("/api/schedule", "POST", schedule)
-                assert status == 202, (status, body)
-                delivery = json.loads(body)[0]["id"]
+                rpc = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                       "params": {"name": "schedule_post", "arguments": schedule}}
+                status, body = request("/mcp", "POST", rpc,
+                                       headers=("Accept: application/json, text/event-stream",))
+                assert status == 200, (status, body)
+                data = next((line[6:] for line in body.splitlines() if line.startswith("data: ")), body)
+                delivery = json.loads(data)["result"]["structuredContent"]["items"][0]["id"]
+                print(f"2. schedule_post queued {delivery} for {due.isoformat()}.")
                 assert len(provider.messages) == 0
 
             with sqlite3.connect(env["SQLITE_PATH"]) as db:
                 assert db.execute("SELECT state FROM deliveries WHERE id=?", (delivery,)).fetchone() == ("scheduled",)
 
-            with process([str(binary)], env, scratch / "app.log") as service:
+            print("3. Service stopped. SQLite still contains the scheduled delivery.")
+            with process([str(binary)], env, scratch / "app.log"):
                 wait_for(native_ready)
 
                 def published():
@@ -208,18 +219,15 @@ def exercise(binary, caddy, scratch, provider, native_port, tls_port):
                 assert len(provider.messages) == 1
                 assert provider.messages[0]["linkPreview"] is True
                 assert provider.messages[0]["linkPreviewHighQuality"] is True
+                assert provider.messages[0]["text"] == "Society careers evening https://example.invalid/careers"
+                print("4. Restarted. The mock WhatsApp gateway received the announcement once.")
                 snapshot = scratch / "snapshot.db"
                 subprocess.run([str(binary), "backup", str(snapshot)], env=env, check=True)
                 with sqlite3.connect(snapshot) as db:
                     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
                     assert db.execute("SELECT state FROM deliveries WHERE id=?", (delivery,)).fetchone() == ("published",)
 
-                memory = []
-                for line in Path(f"/proc/{service.pid}/status").read_text().splitlines():
-                    if line.startswith(("VmRSS:", "VmHWM:")):
-                        memory.append(line)
-                print("Native process after one mock delivery. " + "  ".join(memory))
-                print("Smoke passed for TLS, MCP, provider OAuth routing, restart, preview flags and backup.")
+                print("5. Backup verified. The published delivery is present in the snapshot.")
     except Exception:
         for name in ("app.log", "caddy.log"):
             path = scratch / name

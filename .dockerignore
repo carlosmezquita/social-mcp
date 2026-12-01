@@ -1,0 +1,11 @@
+**
+!go.mod
+!go.sum
+!cmd/
+!cmd/**
+!internal/
+!internal/**
+!deployments/
+!deployments/Caddyfile
+!tests/
+!tests/smoke.py

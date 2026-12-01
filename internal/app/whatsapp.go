@@ -143,3 +143,24 @@ func (p *platform) ack(ctx context.Context, account Account, d Delivery) (fields
 	}
 	return fields{"message_id": d.ExternalID, "ack": reply.Ack, "ack_name": reply.AckName}, nil
 }
+
+func (p *platform) validateWhatsApp(t Target, m Media) error {
+	text := bodyText(t)
+	size := int64(MaxMedia)
+	if strings.HasPrefix(m.MIME, "image/") {
+		size = 5 << 20
+	}
+	if m.MIME == "video/mp4" {
+		size = 16 << 20
+	}
+	if t.Custom == nil && m.ID == "" && (t.Preview == nil || *t.Preview) {
+		for _, raw := range urlInText.FindAllString(text, -1) {
+			raw = strings.TrimRight(raw, ".,!?;:)]}")
+			u, err := url.Parse(raw)
+			if err != nil || !validURL(raw) || (!p.app.C.PublicPreviews && !p.app.C.PreviewHosts[strings.ToLower(u.Hostname())]) {
+				return invalid("automatic WhatsApp previews require an approved HTTPS hostname; use custom metadata or disable previews for this link")
+			}
+		}
+	}
+	return validateLimits(text, m, 4096, size)
+}

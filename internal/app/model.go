@@ -34,6 +34,7 @@ func id() string {
 }
 
 type Target struct {
+	InstagramFormat string   `json:"instagram_format,omitempty" jsonschema:"Instagram placement: story for JPEG or MP4, feed for JPEG, or reel for MP4. Omit for automatic feed or Reel selection."`
 	Platform        string   `json:"platform"`
 	Account         string   `json:"account_id"`
 	Recipient       string   `json:"recipient_id,omitempty"`

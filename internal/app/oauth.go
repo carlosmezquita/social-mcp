@@ -151,7 +151,7 @@ func (a *Service) access(ctx context.Context, account Account) (Token, error) {
 	if token.Deadline.IsZero() || time.Until(token.Deadline) > 24*time.Hour && account.Platform == "instagram" || time.Until(token.Deadline) > time.Minute && account.Platform != "instagram" {
 		return token, nil
 	}
-	if !canRefresh(account, token) || (account.Platform == "instagram" && time.Now().After(token.Deadline)) {
+	if (account.Platform == "instagram" && a.C.UnifiedInstagramConfig != "") || !canRefresh(account, token) || (account.Platform == "instagram" && time.Now().After(token.Deadline)) {
 		if time.Now().Before(token.Deadline) {
 			return token, nil
 		}
@@ -236,6 +236,14 @@ func (a *Service) beginOAuth(w http.ResponseWriter, r *http.Request) error {
 	var uri string
 	switch account.Platform {
 	case "instagram":
+		if a.C.UnifiedInstagramConfig != "" {
+			uri = "https://www.facebook.com/dialog/oauth"
+			q.Del("scope")
+			q.Set("config_id", a.C.UnifiedInstagramConfig)
+			q.Set("prompt", "login")
+			q.Set("override_default_response_type", "true")
+			break
+		}
 		uri = "https://www.instagram.com/oauth/authorize"
 		q.Set("enable_fb_login", "0")
 	case "linkedin":
@@ -313,6 +321,17 @@ func (a *Service) tokenExchange(ctx context.Context, account Account, code, veri
 	case "linkedin":
 		address = "https://www.linkedin.com/oauth/v2/accessToken"
 	case "instagram":
+		if a.C.UnifiedInstagramConfig != "" {
+			if code == "" {
+				return token, fail("auth", "reconnect Instagram account")
+			}
+			address = "https://graph.facebook.com/" + p.Version + "/oauth/access_token"
+			_, err := exchange(ctx, client, http.MethodGet, address+"?"+q.Encode(), nil, "", nil, -1, &token, false)
+			if err == nil && token.Access == "" {
+				err = unknown(false)
+			}
+			return token, err
+		}
 		if code != "" {
 			if _, err := exchange(ctx, client, http.MethodPost, "https://api.instagram.com/oauth/access_token", nil, "application/x-www-form-urlencoded", strings.NewReader(q.Encode()), -1, &token, false); err != nil {
 				return token, err
@@ -352,6 +371,18 @@ func (a *Service) verifyAccount(ctx context.Context, account Account, token stri
 			return mismatch
 		}
 	case "instagram":
+		if a.C.UnifiedInstagramConfig != "" {
+			var res struct{ Data []struct{ ID string } }
+			if _, err := p.json(ctx, http.MethodGet, "/me/assigned_instagram_accounts?fields=id&limit=100", token, nil, &res, false); err != nil {
+				return err
+			}
+			for _, identity := range res.Data {
+				if identity.ID == account.RemoteID {
+					return nil
+				}
+			}
+			return mismatch
+		}
 		var response struct {
 			UserID json.RawMessage `json:"user_id"`
 		}
@@ -383,6 +414,8 @@ func (a *Service) verifyAccount(ctx context.Context, account Account, token stri
 				return nil
 			}
 		}
+		return mismatch
+	default:
 		return mismatch
 	}
 	return nil

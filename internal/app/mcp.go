@@ -45,13 +45,7 @@ func (a *Service) capabilities(ctx context.Context, p Principal) []fields {
 	rows := a.httpAccounts(ctx, p, false)
 	for _, row := range rows {
 		ac := a.C.Accounts[row["id"].(string)]
-		kinds := []string{"text", "link", "image"}
-		if ac.Platform == "instagram" {
-			kinds = []string{"image", "reel"}
-		} else if ac.Video {
-			kinds = append(kinds, "video")
-		}
-		row["content_types"] = kinds
+		row["content_types"] = platforms[ac.Platform].contentTypes(ac)
 		row["publishing_scope"] = p.Publish
 		if ac.Platform == "whatsapp" {
 			row["recipient_ids"] = p.Accounts[ac.ID]
