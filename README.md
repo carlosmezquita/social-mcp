@@ -53,6 +53,6 @@ Each campaign has a caller-scoped idempotency key and a separate delivery record
 | Scheduling, retries and recovery | [Worker](internal/app/service.go) · [SQLite store](internal/app/store.go) · [Restart demo](tests/smoke.py) |
 | Provider implementations | [Registry](internal/app/platforms.go) · [WhatsApp](internal/app/whatsapp.go) · [Instagram](internal/app/instagram.go) · [LinkedIn](internal/app/linkedin.go) · [X](internal/app/x.go) |
 | Contributing a platform | [Add a provider](docs/adding-a-provider.md) |
-| Running the service | [Install, back up and restore](docs/deployment.md) |
+| Running the service | [Install, back up and restore](docs/deployment.md) · [Troubleshooting](docs/troubleshooting.md) · [Security controls](docs/security.md) |
 
 On Linux with the Go version in [go.mod](go.mod), run `make check` for vet and race-enabled tests. The [CI workflow](.github/workflows/ci.yml) also builds the Linux binary, checks a generated configuration, runs the Docker demo and cross-builds for ARM64.

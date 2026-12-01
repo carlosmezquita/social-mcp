@@ -65,7 +65,7 @@ Omitting `instagram_format` keeps the original behavior: a JPEG becomes a feed p
 
 ## Schedule a WhatsApp message with a preview
 
-Add `example.com` to `WAHA_PREVIEW_HOSTS` for this example or use your own approved domain, then call `schedule_post`.
+Replace the example URL with an event page that has an Open Graph title and cover, then call `schedule_post`. If you restrict previews to selected domains, include the event page's host in `WAHA_PREVIEW_HOSTS`.
 
 ```json
 {

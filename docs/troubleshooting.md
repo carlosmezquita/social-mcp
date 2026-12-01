@@ -11,4 +11,4 @@
 | Instagram media remains pending | Test the public signed URL through Caddy when it is generated. Check Meta media format, size and processing status. |
 | Request remains in retry_wait | Review the latest attempt and its next timestamp. Rate-limit responses can delay later attempts. |
 | Delivery is uncertain | Search the destination or provider interface for the expected post or chat message before creating another delivery. Confirm the check with an operator where necessary. |
-| WhatsApp message arrived with no preview | Confirm the page exposes OG metadata, its host is configured and the thumbnail is reachable. If extraction fails use custom metadata for a future send. |
+| WhatsApp message arrived with no preview | Check the delivery state, then inspect the receiving client. The page and cover must be accessible over public HTTPS for automatic extraction. With public previews disabled, check the initial host allowlist. Use custom metadata and an uploaded thumbnail for a future send if needed. |
