@@ -244,3 +244,78 @@ func TestConcurrentIdempotencyAndRestoreQuarantine(t *testing.T) {
 	}
 	assertState(t, a, p, ds[0].ID, "uncertain")
 }
+
+func TestInstagramContainerPlacement(t *testing.T) {
+	for _, tc := range []struct{ format, mime, kind, source string }{
+		{"", "image/jpeg", "", "image_url"}, {"", "video/mp4", "REELS", "video_url"},
+		{"feed", "image/jpeg", "", "image_url"}, {"reel", "video/mp4", "REELS", "video_url"},
+		{"story", "image/jpeg", "STORIES", "image_url"}, {"story", "video/mp4", "STORIES", "video_url"},
+	} {
+		t.Run(tc.format+tc.mime, func(t *testing.T) {
+			a, _ := setup(t)
+			adapter := a.Adapters["instagram"].(*platform)
+			adapter.http = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+				switch r.URL.Path {
+				case "/v26.0/123/media":
+					if err := r.ParseForm(); err != nil {
+						t.Fatal(err)
+					}
+					if r.PostForm.Get("media_type") != tc.kind || r.PostForm.Get(tc.source) == "" || r.PostForm.Has("caption") != (tc.format != "story") {
+						t.Fatalf("unexpected container: %v", r.PostForm)
+					}
+					return mockReply(200, `{"id":"21"}`, nil), nil
+				case "/v26.0/21":
+					return mockReply(200, `{"status_code":"FINISHED"}`, nil), nil
+				case "/v26.0/123/media_publish":
+					if r.FormValue("creation_id") != "21" {
+						t.Fatal("wrong container")
+					}
+					return mockReply(200, `{"id":"22"}`, nil), nil
+				default:
+					t.Fatalf("unexpected path: %s", r.URL.Path)
+					return nil, nil
+				}
+			})}
+			result, err := adapter.instagram(t.Context(), Target{InstagramFormat: tc.format}, a.C.Accounts["ig"], Media{ID: "asset", MIME: tc.mime}, "test")
+			if err != nil || result.ID != "22" {
+				t.Fatal(result, err)
+			}
+		})
+	}
+}
+
+func TestAssignedInstagramIdentity(t *testing.T) {
+	a, _ := setup(t)
+	a.C.UnifiedInstagramConfig = "1234"
+	a = New(a.C, a.S, a.Log)
+	adapter := a.Adapters["instagram"].(*platform)
+	adapter.http = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != "graph.facebook.com" || r.URL.Path != "/v26.0/me/assigned_instagram_accounts" || r.Header.Get("Authorization") != "Bearer test" {
+			t.Fatalf("unexpected assigned account request to %s", r.URL.Path)
+		}
+		return mockReply(200, `{"data":[{"id":"123"}]}`, nil), nil
+	})}
+	account := a.C.Accounts["ig"]
+	if err := a.verifyAccount(t.Context(), account, "test"); err != nil {
+		t.Fatal(err)
+	}
+	account.RemoteID = "124"
+	if err := a.verifyAccount(t.Context(), account, "test"); err == nil {
+		t.Fatal("accepted an unassigned Instagram account")
+	}
+}
+
+func TestInstagramPlacementValidation(t *testing.T) {
+	a, _ := setup(t)
+	adapter := a.Adapters["instagram"]
+	for _, tc := range []struct{ format, mime, text string }{
+		{"feed", "video/mp4", ""}, {"reel", "image/jpeg", ""},
+		{"story", "image/png", ""}, {"story", "image/jpeg", "caption"},
+		{"unknown", "image/jpeg", ""},
+	} {
+		err := adapter.Validate(Target{InstagramFormat: tc.format, Text: tc.text}, Media{ID: "asset", MIME: tc.mime})
+		if err == nil {
+			t.Errorf("accepted incompatible placement %q and media %q with text %q", tc.format, tc.mime, tc.text)
+		}
+	}
+}

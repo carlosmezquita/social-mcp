@@ -60,6 +60,7 @@ func (p Principal) allows(t Target) bool {
 
 type Provider struct{ Client, Secret, Version string }
 type Config struct {
+	UnifiedInstagramConfig    string
 	Listen, Public, DB, Media string
 	Key                       []byte
 	Poll                      time.Duration
@@ -81,6 +82,7 @@ func fallback(name, value string) string {
 }
 func LoadConfig() (Config, error) {
 	c := Config{Listen: fallback("HTTP_LISTEN_ADDRESS", "127.0.0.1:8080"), Public: fallback("PUBLIC_BASE_URL", "https://social.example.com"), DB: fallback("SQLITE_PATH", "/var/lib/social-mcp/social.db"), Media: fallback("MEDIA_DIRECTORY", "/var/lib/social-mcp/media"), WAHA: fallback("WAHA_BASE_URL", "http://127.0.0.1:3000"), WAHAKey: os.Getenv("WAHA_API_KEY"), Accounts: map[string]Account{}, PreviewHosts: map[string]bool{}}
+	c.UnifiedInstagramConfig = os.Getenv("META_LOGIN_CONFIG_ID")
 	c.PublicPreviews = os.Getenv("WAHA_PUBLIC_OG_PREVIEWS") == "1"
 	var err error
 	c.Key, err = base64.StdEncoding.DecodeString(os.Getenv("CREDENTIAL_ENCRYPTION_KEY"))
@@ -134,21 +136,12 @@ func LoadConfig() (Config, error) {
 		if !identifier.MatchString(a.ID) || c.Accounts[a.ID].ID != "" {
 			return c, errors.New("invalid or duplicate account alias")
 		}
-		switch a.Platform {
-		case "whatsapp":
-			if !identifier.MatchString(a.Session) {
-				return c, errors.New("invalid WAHA session name")
-			}
-		case "linkedin":
-			if !regexp.MustCompile(`^urn:li:(person:[a-zA-Z0-9_-]+|organization:[0-9]+)$`).MatchString(a.RemoteID) {
-				return c, errors.New("invalid LinkedIn author URN")
-			}
-		case "x", "instagram":
-			if !digitID.MatchString(a.RemoteID) {
-				return c, errors.New("invalid numeric provider account ID")
-			}
-		default:
+		spec, ok := platforms[a.Platform]
+		if !ok {
 			return c, errors.New("unknown account platform")
+		}
+		if !spec.identity.MatchString(a.binding()) {
+			return c, errors.New(spec.identityError)
 		}
 		key := [2]string{a.Platform, a.binding()}
 		if aliases[key] {

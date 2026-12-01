@@ -1,0 +1,6 @@
+services:
+  demo:
+    build:
+      context: .
+      target: demo
+    network_mode: none

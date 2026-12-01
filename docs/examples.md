@@ -53,6 +53,16 @@ Call `schedule_post`.
 }
 ```
 
+## Publish an Instagram Story
+
+Upload a JPEG or MP4 and use the returned media ID with `publish_now`. The same target works with `schedule_post`. Put any visible text in the media itself. Instagram's publishing API does not support interactive link stickers.
+
+```json
+{"idempotency_key":"event-story-v1","targets":[{"platform":"instagram","account_id":"instagram","instagram_format":"story","media_id":"REPLACE_WITH_UPLOAD_ID"}]}
+```
+
+Omitting `instagram_format` keeps the original behavior: a JPEG becomes a feed post and an MP4 becomes a Reel. You can also explicitly select `feed` or `reel`.
+
 ## Schedule a WhatsApp message with a preview
 
 Add `example.com` to `WAHA_PREVIEW_HOSTS` for this example or use your own approved domain, then call `schedule_post`.

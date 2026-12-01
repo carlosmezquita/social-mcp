@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -29,19 +27,6 @@ func providerClient() *http.Client {
 	t.Proxy = nil
 	t.ResponseHeaderTimeout = 35 * time.Second
 	return &http.Client{Transport: t, Timeout: 75 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-}
-func providerBase(name string, c Config) string {
-	switch name {
-	case "whatsapp":
-		return c.WAHA
-	case "linkedin":
-		return "https://api.linkedin.com"
-	case "instagram":
-		return "https://graph.instagram.com/" + c.Providers[name].Version
-	case "x":
-		return "https://api.x.com"
-	}
-	return ""
 }
 func bearer(token string) http.Header { return http.Header{"Authorization": {"Bearer " + token}} }
 func (p *platform) headers(token string) http.Header {
@@ -145,69 +130,11 @@ func pause(ctx context.Context, d time.Duration) error {
 
 var urlInText = regexp.MustCompile(`(?i)https?://[^\s<>]+`)
 
-func xLength(text string) int {
-	weight := func(s string) int {
-		n := 0
-		for _, r := range s {
-			if r <= 0x10ff || (r >= 0x2000 && r <= 0x200d) || (r >= 0x2010 && r <= 0x201f) || (r >= 0x2032 && r <= 0x2037) {
-				n++
-			} else {
-				n += 2
-			}
-		}
-		return n
-	}
-	offset, total := 0, 0
-	for _, m := range urlInText.FindAllStringIndex(text, -1) {
-		link := strings.TrimRight(text[m[0]:m[1]], ".,!?;:)]}")
-		total += weight(text[offset:m[0]]) + 23
-		offset = m[0] + len(link)
-	}
-	return total + weight(text[offset:])
-}
 func (p *platform) Validate(t Target, m Media) error {
-	text := bodyText(t)
-	limit := 0
-	size := int64(MaxMedia)
-	switch p.kind {
-	case "instagram":
-		limit = 2200
-		if m.MIME != "image/jpeg" && m.MIME != "video/mp4" {
-			return invalid("Instagram requires one JPEG or MP4 Reel")
-		}
-		if m.MIME == "image/jpeg" {
-			size = 8 << 20
-		}
-	case "x":
-		if xLength(text) > 280 {
-			return invalid("X text exceeds 280 weighted characters")
-		}
-		if strings.HasPrefix(m.MIME, "image/") {
-			size = 5 << 20
-		}
-	case "linkedin":
-		limit = 3000
-		if strings.HasPrefix(m.MIME, "image/") {
-			size = 8 << 20
-		}
-	case "whatsapp":
-		limit = 4096
-		if strings.HasPrefix(m.MIME, "image/") {
-			size = 5 << 20
-		}
-		if m.MIME == "video/mp4" {
-			size = 16 << 20
-		}
-		if t.Custom == nil && m.ID == "" && (t.Preview == nil || *t.Preview) {
-			for _, raw := range urlInText.FindAllString(text, -1) {
-				raw = strings.TrimRight(raw, ".,!?;:)]}")
-				u, err := url.Parse(raw)
-				if err != nil || !validURL(raw) || (!p.app.C.PublicPreviews && !p.app.C.PreviewHosts[strings.ToLower(u.Hostname())]) {
-					return invalid("automatic WhatsApp previews require an approved HTTPS hostname; use custom metadata or disable previews for this link")
-				}
-			}
-		}
-	}
+	return platforms[p.kind].validate(p, t, m)
+}
+
+func validateLimits(text string, m Media, limit int, size int64) error {
 	if limit > 0 && utf8.RuneCountInString(text) > limit {
 		return invalid("platform text length limit exceeded")
 	}
@@ -220,24 +147,7 @@ func (p *platform) Validate(t Target, m Media) error {
 	return nil
 }
 func (p *platform) Publish(ctx context.Context, d Delivery, a Account, m, preview Media) (Result, error) {
-	if p.kind == "whatsapp" {
-		return p.whatsapp(ctx, d, a, m, preview)
-	}
-	credential, err := p.app.access(ctx, a)
-	if err != nil {
-		return Result{}, err
-	}
-	t := d.Target
-	switch p.kind {
-	case "linkedin":
-		return p.linkedin(ctx, t, a, m, credential.Access)
-	case "x":
-		return p.x(ctx, t, m, credential.Access)
-	case "instagram":
-		return p.instagram(ctx, t, a, m, credential.Access)
-	default:
-		return Result{}, errors.New("unsupported adapter")
-	}
+	return platforms[p.kind].publish(p, ctx, d, a, m, preview)
 }
 
 func confirmed(remote string, err error) (Result, error) {

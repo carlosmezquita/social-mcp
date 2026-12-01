@@ -1,16 +1,55 @@
-# Fresh Ubuntu VPS
+# Install on an Ubuntu server
 
-Use an Ubuntu server with a public hostname, SSH and TCP ports 80/443 open. Start with 2 vCPU, 4 GiB RAM and disk sized for uploads, WAL and backups. Install [Caddy natively](https://caddyserver.com/docs/install) and, if using WhatsApp, [Docker Engine](https://docs.docker.com/engine/install/ubuntu/) 28 or newer with the iptables firewall backend. Install local tools with `sudo apt install curl openssl iptables util-linux`. Caddy and Go run on the host.
+For a local trial, use the [Docker demo](../README.md#try-a-scheduled-announcement). For real accounts, the following commands assume a fresh Ubuntu server, a checkout of this repository, and a DNS hostname you control. Run them from the checkout. The Go service runs under systemd. WhatsApp also needs a local WAHA container.
 
-1. Build with `make release` on a compatible build machine and check the checksum. Copy the project and binary to the VPS.
-2. Run `sudo scripts/install.sh bin/social-mcp`. Set `PUBLIC_BASE_URL` and replace the example principals and account bindings in `/etc/social-mcp/env`. Three separate secrets are needed for the credential key, operator and agent. Generate each independently with `openssl rand -base64 32`. Keep the environment shell-compatible and accessible only to root. See [authentication](authentication.md).
-3. For WhatsApp, edit `/etc/social-mcp/waha.env`. Use separate URL-safe values from `openssl rand -hex 32` for the API key and dashboard password. Put the same WAHA API key in the Go environment. Run `sudo scripts/install-waha.sh`, then link your account using the instructions in [integrations](integrations.md). Add only trusted domains to `WAHA_PREVIEW_HOSTS` after the script has installed bridge protections. Set the exact recipient IDs in `SOCIAL_CLIENTS`.
-4. Replace `social.example.com` in `deployments/Caddyfile` with your public DNS hostname and install as `/etc/caddy/Caddyfile`. If Caddy already serves other sites, add this site's block to the existing config. Run `sudo caddy validate --config /etc/caddy/Caddyfile`, then `sudo systemctl enable --now caddy` and reload it.
-5. Run `sudo systemctl enable --now social-mcp`. Check `curl -fsS http://127.0.0.1:8080/readyz` and `sudo systemctl status social-mcp`. Check that an unauthenticated request to the public `/mcp` returns 401, the authenticated MCP client can list tools and an HTTP request to public `/readyz` returns 404. The Go service binds only to loopback. Keep Caddy's normal upstream Host handling.
-6. Connect the social accounts. Enable the read-only agent first and run its connection checks. Give it `publish: true` only for the account and chat IDs it should manage. Test publishing and the WhatsApp preview on destinations you control.
-7. Enable daily snapshots with `sudo systemctl enable --now social-mcp-backup.timer`. The timer runs at 03:15 UTC. Use `sudo /usr/local/sbin/social-mcp-backup` for a manual snapshot and check `journalctl -u social-mcp-backup`.
+## 1. Build the binary
 
-Use `sudo systemctl restart social-mcp` and `sudo journalctl -u social-mcp -f` for routine operations. Test reboot recovery by scheduling a test post several minutes in the future, rebooting before it is due, then checking the campaign and platform. Verify that Docker exposes WAHA only at `127.0.0.1:3000`, and review the bridge rules with `sudo iptables -S DOCKER-USER` and `sudo iptables -S SOCIAL_WAHA_EGRESS`. The Docker firewall service must be active before the native Go service when WAHA is installed.
+On the destination server with Docker installed, export the Linux binary for the server's architecture.
+
+```sh
+docker build --target binary --output type=local,dest=bin .
+```
+
+Alternatively, with Go, Make and coreutils installed, run `make release` and `sha256sum -c bin/social-mcp.sha256`. To build for a different server, set `ARCH=arm64` or `ARCH=amd64` on the make command and copy the binary and checkout to that server.
+
+## 2. Generate a private configuration
+
+Install Python 3 and the shell utilities used by the supplied scripts.
+
+```sh
+sudo apt install python3 curl openssl iptables util-linux
+sudo python3 scripts/init-config.py --origin https://social.example.com \
+  --whatsapp --output /etc/social-mcp
+sudo scripts/install.sh bin/social-mcp
+sudo bash -c 'set -a; . /etc/social-mcp/env; exec /usr/local/bin/social-mcp check-config'
+```
+
+Replace `social.example.com` with your HTTPS hostname. Select only the accounts you need in the generator command. It accepts any combination of `--whatsapp`, `--instagram-id NUMERIC_ID`, `--linkedin-author urn:li:organization:NUMERIC_ID` (or a person URN) and `--x-id NUMERIC_ID`. It creates independent operator, agent and encryption secrets. With WhatsApp selected it also creates the matching gateway config. The command requires a new output directory so rerunning it cannot rotate existing credentials.
+
+For OAuth accounts, edit `/etc/social-mcp/env` to set the selected provider's app ID and secret before connecting it. Register its callback with the provider. The config check validates local settings. Use `check_connections` once the provider is linked to verify connectivity. To add an account to an existing installation, edit `SOCIAL_ACCOUNTS` and the applicable `SOCIAL_CLIENTS` scopes, preserve the encryption key, then validate and restart. [Provider instructions](integrations.md) · [Callback URLs and authentication](authentication.md)
+
+## 3. Start the services
+
+- **WhatsApp installations** need Docker Engine 28 or later with the iptables firewall backend. Run `sudo scripts/install-waha.sh` before starting Social MCP. Link your phone over the SSH tunnel described in the [WhatsApp guide](integrations.md#whatsapp). Keep the dashboard on loopback. [Docker on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+- **HTTPS access** in the supplied Caddy example serves the authenticated MCP and REST routes on your public hostname. Install Caddy, point DNS at the server and allow TCP 80/443 for this deployment. Replace `social.example.com` in `deployments/Caddyfile`, add its site block to your Caddy configuration, validate with `sudo caddy validate --config /etc/caddy/Caddyfile`, then enable and reload Caddy. [Caddy installation](https://caddyserver.com/docs/install)
+- **Private MCP deployments** can keep the API and operator routes behind a private proxy. For an Instagram-only public ingress, route only `GET /connect/browser`, `GET /oauth/instagram/callback` and signed `/public/media/*` fetches to the service at the configured public origin. Create the single-use browser grant through the private operator endpoint. Preserve the expected Host header. Keep `/mcp`, `/api/*` and WAHA on the private side.
+
+```sh
+sudo systemctl enable --now social-mcp
+curl -fsS http://127.0.0.1:8080/readyz
+sudo systemctl enable --now social-mcp-backup.timer
+```
+
+Check the configured proxy from the client network. An unauthenticated request to an exposed `/mcp` should return 401. The example Caddy site returns 404 for public `/readyz`. For startup failures, inspect `sudo journalctl -u social-mcp -n 50`.
+
+## 4. Preview your first announcement
+
+1. For OAuth providers, use the operator grant flow to authorize the configured identity. For WhatsApp, confirm the linked session shows `WORKING`. Copy the exact test chat ID from the gateway into the agent's `accounts.wa` list in `SOCIAL_CLIENTS`, then restart Social MCP. An empty WhatsApp list allows zero recipients.
+2. In an MCP client that supports remote HTTP and custom headers, enter your HTTPS `/mcp` endpoint and use the generated `SOCIAL_AGENT_TOKEN` as its Bearer credential. Store the token in the client's credential settings. Run `list_accounts`, `check_connections` and `get_platform_capabilities`. Confirm that the intended account is connected and review its publishing scope.
+3. Call `preview_post` with a target from the [examples](examples.md). For a WhatsApp text preview, pass `{"platform":"whatsapp","account_id":"wa","recipient_id":"YOUR_ALLOWED_CHAT_ID","text":"Careers evening starts at 7."}`. Previewing works with a read-only token.
+4. When ready to send, set `publish` to `true` only for the intended principal, retain the desired account and chat allowlists, validate configuration and restart. Use a test destination for your first publication. Look up the delivery with `get_publish_status` and verify it on the receiving account.
+
+The backup timer runs at 03:15 UTC. Run `sudo /usr/local/sbin/social-mcp-backup` for a manual snapshot. To check WAHA isolation, verify the dashboard binds only to `127.0.0.1:3000` and inspect `sudo iptables -S SOCIAL_WAHA_EGRESS`.
 
 ## Snapshots and restore
 

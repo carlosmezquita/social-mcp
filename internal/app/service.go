@@ -26,8 +26,8 @@ func New(c Config, s *Store, log *slog.Logger) *Service {
 	a := &Service{C: c, S: s, Log: log, wake: make(chan struct{}, 1), authClient: providerClient()}
 	a.Vault = newVault(s, c.Key)
 	a.Adapters = map[string]Adapter{}
-	for _, name := range []string{"whatsapp", "linkedin", "instagram", "x"} {
-		a.Adapters[name] = &platform{kind: name, app: a, http: providerClient(), base: providerBase(name, c)}
+	for name, spec := range platforms {
+		a.Adapters[name] = &platform{kind: name, app: a, http: providerClient(), base: spec.base(c)}
 	}
 	return a
 }
@@ -78,6 +78,9 @@ func (a *Service) validate(ctx context.Context, p Principal, t Target) (Media, M
 				return media, preview, invalid("preview image must be 1 MiB or smaller")
 			}
 		}
+	}
+	if t.InstagramFormat != "" && t.Platform != "instagram" {
+		return media, preview, invalid("instagram_format requires Instagram")
 	}
 	if media.MIME == "video/mp4" && t.Platform != "instagram" && !account.Video {
 		return media, preview, invalid("video publishing is disabled for this account")

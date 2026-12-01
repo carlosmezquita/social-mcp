@@ -22,6 +22,10 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	if len(os.Args) == 2 && os.Args[1] == "check-config" {
+		fmt.Printf("Configuration valid: %d accounts, %d principals\n", len(cfg.Accounts), len(cfg.Principals))
+		return nil
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) == 1 || os.Args[1] == "quarantine-restored" || os.Args[1] == "cleanup-media" {
@@ -81,7 +85,7 @@ func run(log *slog.Logger) error {
 			}
 			return err
 		default:
-			return errors.New("commands: backup, verify, cleanup-media, quarantine-restored, copy-snapshot-media")
+			return errors.New("commands: check-config, backup, verify, cleanup-media, quarantine-restored, copy-snapshot-media")
 		}
 	}
 	listener, err := net.Listen("tcp", cfg.Listen)

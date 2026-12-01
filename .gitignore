@@ -6,3 +6,7 @@
 
 # Local Python test artifacts
 __pycache__/
+
+# Private files created by init-config.py
+env
+waha.env

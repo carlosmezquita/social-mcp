@@ -29,8 +29,9 @@ jobs:
         run: |
           make release
           sha256sum -c bin/social-mcp.sha256
-      - name: Test HTTPS and delivery recovery
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends caddy
-          python3 tests/smoke.py
+      - name: Verify first-install configuration
+        run: python3 tests/test_init_config.py
+      - name: Run the documented demo
+        run: docker compose run --build --rm demo
+      - name: Cross-build for ARM64
+        run: make release ARCH=arm64
