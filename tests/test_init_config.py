@@ -67,6 +67,16 @@ class FirstInstall(unittest.TestCase):
         self.assertFalse((self.output / "waha.env").exists())
         self.check_config(1)
 
+    def test_guided_example_and_chat_scope(self):
+        chat = "1234-5678@g.us"
+        result = self.generate("--include-sample", "--whatsapp", "--whatsapp-chat", chat)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        operator, agent = json.loads(self.settings("env")["SOCIAL_CLIENTS"])
+        self.assertNotIn("sample-linkedin", operator["accounts"])
+        self.assertFalse(agent["publish"])
+        self.assertEqual(agent["accounts"], {"sample-linkedin": [], "wa": [chat]})
+        self.check_config(2)
+
     def test_invalid_inputs_leave_no_files(self):
         for args, origin in [((), "https://social.example.com"),
                              (("--x-id", "wrong"), "https://social.example.com"),

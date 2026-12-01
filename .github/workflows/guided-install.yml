@@ -39,7 +39,7 @@ jobs:
           scripts/package-release.sh "${{ matrix.arch }}" "$RUNNER_TEMP/dist"
           cd "$RUNNER_TEMP"
           tar -xzf "dist/social-mcp-linux-${{ matrix.arch }}.tar.gz"
-          sudo python3 social-mcp/scripts/guided-setup.py --defaults
+          printf '\n\n\n\n\n' | script -qec 'sudo python3 social-mcp/scripts/guided-setup.py' /dev/null
           sudo python3 social-mcp/scripts/guided-setup.py --defaults
       - name: Download and run the published installer
         if: github.event_name == 'workflow_dispatch'
@@ -49,6 +49,6 @@ jobs:
           [[ $RELEASE =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           cd "$RUNNER_TEMP"
           curl --proto '=https' -fsSLo setup.sh "https://github.com/carlosmezquita/social-mcp/releases/download/$RELEASE/setup.sh"
-          bash setup.sh --defaults
+          printf '\n\n\n\n\n' | script -qec 'bash setup.sh' /dev/null
       - name: Verify the first preview in MCP Inspector
         run: bash tests/installed-preview.sh

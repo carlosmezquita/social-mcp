@@ -47,7 +47,7 @@ Look for your text and the `sample-linkedin` target in the structured result. Ot
 
 ## Connect your own accounts
 
-Select accounts during the interactive install or pass options on the first run. For example, `bash social-mcp-setup.sh --origin https://social.example.com --instagram-id YOUR_NUMERIC_ID` prepares an Instagram binding and still runs the local preview. You can combine `--whatsapp`, `--instagram-id`, `--linkedin-author` and `--x-id` as needed.
+Select accounts during the interactive install or pass options on the first run. For example, `bash social-mcp-setup.sh --origin https://social.example.com --instagram-id YOUR_NUMERIC_ID` prepares an Instagram binding and still runs the local preview. The interactive path can also collect app credentials with hidden secret entry and an exact WhatsApp test chat ID. To allow a known chat non-interactively, supply `--whatsapp-chat CHAT_ID` with `--whatsapp`. You can combine `--whatsapp`, `--instagram-id`, `--linkedin-author` and `--x-id` as needed.
 
 - **WhatsApp** needs Docker Engine 28+ with the iptables backend. Selecting it during setup installs the local WAHA gateway. Link the phone by QR and add a permitted chat ID to the agent's account scope. [WhatsApp pairing](integrations.md#whatsapp)
 - **Instagram, LinkedIn and X** need provider app credentials, a public HTTPS origin and an authorized identity. Configure DNS and HTTPS using the supplied Caddy example, set the credentials in `/etc/social-mcp/env`, then restart and use the one-time operator connection URL. [HTTPS and deployment](deployment.md#3-start-the-services) · [OAuth callbacks](authentication.md#provider-oauth-flow) · [Provider requirements](integrations.md)

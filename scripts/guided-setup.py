@@ -2,6 +2,7 @@
 """Install a persistent Social MCP service and call its first preview over MCP."""
 import argparse
 import filecmp
+import getpass
 import fcntl
 import json
 import os
@@ -32,19 +33,36 @@ def options():
     parser.add_argument("--defaults", action="store_true", help="Use local defaults without prompting")
     parser.add_argument("--origin", help="External HTTPS origin for provider callbacks and media")
     parser.add_argument("--whatsapp", action="store_true", help="Set up the local WAHA gateway")
+    parser.add_argument("--whatsapp-chat", help="Optional exact WhatsApp test chat ID")
     parser.add_argument("--instagram-id", help="Professional Instagram account ID")
     parser.add_argument("--linkedin-author", help="LinkedIn member or organization URN")
     parser.add_argument("--x-id", help="X user ID")
     args = parser.parse_args()
-    if not any(vars(args).values()) and not (CONFIG / MARKER).is_file():
+    interactive = not any(vars(args).values()) and not (CONFIG / MARKER).is_file()
+    args.credentials = {}
+    if interactive:
         if not sys.stdin.isatty():
             parser.error("use --defaults for a non-interactive local installation")
         print("Press Enter through the prompts for a private server and your first read-only preview.")
         args.origin = input("Public HTTPS origin for OAuth, if you already have one: ").strip()
         args.whatsapp = input("Install WhatsApp with Docker and phone QR pairing? [y/N] ").strip().lower() in ("y", "yes")
+        if args.whatsapp:
+            args.whatsapp_chat = input("Exact WhatsApp test chat ID, if known: ").strip()
         args.instagram_id = input("Instagram professional account ID, if available: ").strip()
         args.linkedin_author = input("LinkedIn author URN, if available: ").strip()
         args.x_id = input("X user ID, if available: ").strip()
+        for selected, label, client_key, secret_key in (
+            (args.instagram_id, "Instagram", "META_APP_ID", "META_APP_SECRET"),
+            (args.linkedin_author, "LinkedIn", "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET"),
+            (args.x_id, "X", "X_CLIENT_ID", "X_CLIENT_SECRET"),
+        ):
+            if selected:
+                app_id = input(f"{label} OAuth app/client ID (Enter to connect later): ").strip()
+                if app_id:
+                    args.credentials[client_key] = app_id
+                    args.credentials[secret_key] = getpass.getpass(f"{label} app secret: ")
+                    if label == "Instagram":
+                        args.credentials["META_LOGIN_CONFIG_ID"] = input("Facebook Login for Business configuration ID, if used: ").strip()
     return args
 
 
@@ -56,10 +74,22 @@ def configure(args):
                    "--origin", args.origin or "https://localhost", "--output", staged]
         if args.whatsapp:
             command.append("--whatsapp")
-        for key in ("instagram_id", "linkedin_author", "x_id"):
+        for key in ("instagram_id", "linkedin_author", "x_id", "whatsapp_chat"):
             if value := getattr(args, key):
                 command.extend(["--" + key.replace("_", "-"), value])
         run(*command)
+        if args.credentials:
+            env = staged / "env"
+            updated = []
+            for line in env.read_text().splitlines():
+                key = line.partition("=")[0]
+                if key in args.credentials:
+                    value = args.credentials[key]
+                    if any(c in value for c in ("'", "\r", "\n", "\0")):
+                        raise SystemExit("App credentials must be single-line values without single quotes.")
+                    line = f"{key}='{value}'"
+                updated.append(line)
+            env.write_text("\n".join(updated) + "\n")
         run("bash", "-c", 'set -ea; . "$1"; exec "$2" check-config', "_",
             staged / "env", BUNDLE / "bin/social-mcp")
         (staged / MARKER).touch(mode=0o600)
@@ -99,7 +129,7 @@ def main():
         managed = (CONFIG / MARKER).is_file()
         if not managed and any(p.exists() for p in (CONFIG, BIN, SUPPORT, Path("/var/lib/social-mcp/social.db"))):
             raise SystemExit("Found an existing installation. Use its update procedure in docs/deployment.md.")
-        if managed and any((args.origin, args.whatsapp, args.instagram_id, args.linkedin_author, args.x_id)):
+        if managed and any((args.origin, args.whatsapp, args.whatsapp_chat, args.instagram_id, args.linkedin_author, args.x_id)):
             raise SystemExit("Existing guided configuration retained. Edit /etc/social-mcp/env to add accounts.")
         if BIN.exists() and not filecmp.cmp(BIN, BUNDLE / "bin/social-mcp", shallow=False):
             raise SystemExit("Installed binary differs from this release. Use scripts/update.sh.")

@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--origin", required=True, help="Public HTTPS origin for OAuth and signed media")
     parser.add_argument("--output", required=True, type=Path, help="New directory for private env files")
     parser.add_argument("--whatsapp", action="store_true", help="Configure the default WAHA session")
+    parser.add_argument("--whatsapp-chat", help="Allow this exact chat for the read-only agent")
     parser.add_argument("--instagram-id", help="Numeric professional account ID")
     parser.add_argument("--linkedin-author", help="Organization or person URN")
     parser.add_argument("--x-id", help="Numeric X user ID")
@@ -56,9 +57,13 @@ def main():
     if not accounts:
         parser.error("select at least one provider")
     scope = {account["id"]: [] for account in accounts}
+    if args.whatsapp_chat:
+        if not args.whatsapp or not re.fullmatch(r"[0-9]+(?:-[0-9]+)?@(?:c\.us|g\.us|lid)", args.whatsapp_chat):
+            parser.error("--whatsapp-chat needs --whatsapp and an exact chat ID")
+        scope["wa"] = [args.whatsapp_chat]
     clients = [
         dict(id="operator", token_env="SOCIAL_OPERATOR_TOKEN", admin=True, publish=False,
-             accounts={k: [] for k in scope if k != "sample-linkedin"})),
+             accounts={k: [] for k in scope if k != "sample-linkedin"}),
         dict(id="marketing-agent", token_env="SOCIAL_AGENT_TOKEN", publish=False, accounts=scope),
     ]
 
