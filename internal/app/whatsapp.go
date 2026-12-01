@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -100,6 +101,25 @@ func (p *platform) whatsapp(ctx context.Context, d Delivery, a Account, m, previ
 	default:
 		enabled := urlInText.MatchString(text) && (t.Preview == nil || *t.Preview)
 		payload["linkPreview"], payload["linkPreviewHighQuality"] = enabled, enabled
+		if enabled {
+			link := strings.TrimRight(urlInText.FindString(text), ".,!?;:)]}")
+			if t.URL != "" {
+				link = t.URL
+			}
+			card, err := openGraphCard(ctx, link)
+			if err == nil {
+				path = "/api/send/link-custom-preview"
+				payload["preview"] = card
+			} else if p.app.C.PublicPreviews {
+				// No provider write has occurred, so the scheduler can safely retry.
+				var urlErr *url.Error
+				if errors.As(err, &urlErr) {
+					err = urlErr.Err
+				}
+				p.app.Log.Warn("Open Graph preparation failed", "delivery", d.ID, "reason", err.Error())
+				return Result{}, fail("transient", "WhatsApp preview preparation failed: "+err.Error())
+			}
+		}
 	}
 	var reply struct {
 		ID string `json:"id"`

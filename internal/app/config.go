@@ -68,6 +68,7 @@ type Config struct {
 	Principals                []Principal
 	Providers                 map[string]Provider
 	WAHA, WAHAKey             string
+	PublicPreviews            bool
 	PreviewHosts              map[string]bool
 	Auth                      ResourceAuth
 }
@@ -80,6 +81,7 @@ func fallback(name, value string) string {
 }
 func LoadConfig() (Config, error) {
 	c := Config{Listen: fallback("HTTP_LISTEN_ADDRESS", "127.0.0.1:8080"), Public: fallback("PUBLIC_BASE_URL", "https://social.example.com"), DB: fallback("SQLITE_PATH", "/var/lib/social-mcp/social.db"), Media: fallback("MEDIA_DIRECTORY", "/var/lib/social-mcp/media"), WAHA: fallback("WAHA_BASE_URL", "http://127.0.0.1:3000"), WAHAKey: os.Getenv("WAHA_API_KEY"), Accounts: map[string]Account{}, PreviewHosts: map[string]bool{}}
+	c.PublicPreviews = os.Getenv("WAHA_PUBLIC_OG_PREVIEWS") == "1"
 	var err error
 	c.Key, err = base64.StdEncoding.DecodeString(os.Getenv("CREDENTIAL_ENCRYPTION_KEY"))
 	if err != nil || len(c.Key) != 32 {

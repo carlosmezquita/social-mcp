@@ -202,7 +202,7 @@ func (p *platform) Validate(t Target, m Media) error {
 			for _, raw := range urlInText.FindAllString(text, -1) {
 				raw = strings.TrimRight(raw, ".,!?;:)]}")
 				u, err := url.Parse(raw)
-				if err != nil || !validURL(raw) || !p.app.C.PreviewHosts[strings.ToLower(u.Hostname())] {
+				if err != nil || !validURL(raw) || (!p.app.C.PublicPreviews && !p.app.C.PreviewHosts[strings.ToLower(u.Hostname())]) {
 					return invalid("automatic WhatsApp previews require an approved HTTPS hostname; use custom metadata or disable previews for this link")
 				}
 			}

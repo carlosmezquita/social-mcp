@@ -56,6 +56,7 @@ func (a *Service) capabilities(ctx context.Context, p Principal) []fields {
 		if ac.Platform == "whatsapp" {
 			row["recipient_ids"] = p.Accounts[ac.ID]
 			row["preview_hosts"] = a.C.PreviewHosts
+			row["public_open_graph_previews"] = a.C.PublicPreviews
 		}
 	}
 	return rows
