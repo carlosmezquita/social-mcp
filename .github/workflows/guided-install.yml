@@ -1,0 +1,54 @@
+name: Guided install
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Published version to install from GitHub Releases
+        required: true
+        default: v0.1.0
+permissions:
+  contents: read
+jobs:
+  first-preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.22.1'
+          package-manager-cache: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        if: github.event_name == 'pull_request'
+        with:
+          go-version: '1.27.4'
+      - name: Package and install on a fresh Ubuntu runner
+        if: github.event_name == 'pull_request'
+        run: |
+          scripts/package-release.sh "${{ matrix.arch }}" "$RUNNER_TEMP/dist"
+          cd "$RUNNER_TEMP"
+          tar -xzf "dist/social-mcp-linux-${{ matrix.arch }}.tar.gz"
+          sudo python3 social-mcp/scripts/guided-setup.py --defaults
+          sudo python3 social-mcp/scripts/guided-setup.py --defaults
+      - name: Download and run the published installer
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          [[ $RELEASE =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' -fsSLo setup.sh "https://github.com/carlosmezquita/social-mcp/releases/download/$RELEASE/setup.sh"
+          bash setup.sh --defaults
+      - name: Verify the first preview in MCP Inspector
+        run: bash tests/installed-preview.sh

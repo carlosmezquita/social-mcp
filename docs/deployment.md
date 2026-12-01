@@ -1,5 +1,7 @@
 # Install on an Ubuntu server
 
+For a packaged installation with a guided first preview, follow the [release installer](guided-setup.md). The manual installation below also supports custom deployments.
+
 For a local trial, use the [Docker demo](../README.md#try-a-scheduled-announcement). For real accounts, the following commands assume a fresh Ubuntu server, a checkout of this repository, and a DNS hostname you control. Run them from the checkout. The Go service runs under systemd. WhatsApp also needs a local WAHA container.
 
 ## 1. Build the binary
