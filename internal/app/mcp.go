@@ -48,6 +48,7 @@ func (a *Service) capabilities(ctx context.Context, p Principal) []fields {
 		row["content_types"] = platforms[ac.Platform].contentTypes(ac)
 		row["publishing_scope"] = p.Publish
 		if ac.Platform == "whatsapp" {
+			row["group_mentions"] = []string{"individual", "all"}
 			row["recipient_ids"] = p.Accounts[ac.ID]
 			row["preview_hosts"] = a.C.PreviewHosts
 			row["public_open_graph_previews"] = a.C.PublicPreviews
@@ -57,7 +58,7 @@ func (a *Service) capabilities(ctx context.Context, p Principal) []fields {
 }
 
 func (a *Service) mcp(limits *limiter) http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "social-mcp", Version: "0.1.1"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "social-mcp", Version: "0.1.1+mentions.1"}, nil)
 	a.registerImageUpload(server, limits)
 	addTool(server, "list_accounts", "List accounts in your scope and local authorization status.", true, func(ctx context.Context, p Principal, _ empty) ([]fields, error) {
 		return a.httpAccounts(ctx, p, false), nil
@@ -105,7 +106,25 @@ func (a *Service) mcp(limits *limiter) http.Handler {
 				mode = "automatic"
 			}
 		}
-		return fields{"target": t, "text": bodyText(t), "media_type": m.MIME, "preview_mode": mode}, nil
+		out := fields{"target": t, "text": bodyText(t), "media_type": m.MIME, "preview_mode": mode}
+		if len(t.Mentions) > 0 {
+			text, ids, e := a.Adapters["whatsapp"].(*platform).resolveMentions(ctx, a.C.Accounts[t.Account], t)
+			if e != nil {
+				if errors.Is(e, ErrInvalid) {
+					return nil, e
+				}
+				return nil, ErrUnavailable
+			}
+			out["text"], out["mentions"] = text, ids
+			if mode == "automatic" {
+				if mentionLinkPreviewAllowed(text, a.C.PreviewHosts) {
+					out["preview_mode"] = "automatic_gateway"
+				} else {
+					out["preview_mode"] = "none"
+				}
+			}
+		}
+		return out, nil
 	})
 	addTool(server, "get_whatsapp_ack", "Read WhatsApp server/delivery/read acknowledgement for a known message ID.", true, func(ctx context.Context, p Principal, i postID) (fields, error) {
 		ds, err := a.S.get(ctx, p, i.ID)
