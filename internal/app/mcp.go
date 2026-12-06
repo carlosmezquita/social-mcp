@@ -58,7 +58,7 @@ func (a *Service) capabilities(ctx context.Context, p Principal) []fields {
 }
 
 func (a *Service) mcp(limits *limiter) http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "social-mcp", Version: "0.1.2"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "social-mcp", Version: "0.1.3"}, nil)
 	a.registerImageUpload(server, limits)
 	addTool(server, "list_accounts", "List accounts in your scope and local authorization status.", true, func(ctx context.Context, p Principal, _ empty) ([]fields, error) {
 		return a.httpAccounts(ctx, p, false), nil
@@ -107,6 +107,9 @@ func (a *Service) mcp(limits *limiter) http.Handler {
 			}
 		}
 		out := fields{"target": t, "text": bodyText(t), "media_type": m.MIME, "preview_mode": mode}
+		if t.Poll != nil {
+			out["content_type"], out["poll"] = "poll", t.Poll
+		}
 		if len(t.Mentions) > 0 {
 			text, ids, e := a.Adapters["whatsapp"].(*platform).resolveMentions(ctx, a.C.Accounts[t.Account], t)
 			if e != nil {

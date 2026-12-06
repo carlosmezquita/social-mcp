@@ -43,7 +43,7 @@ var platforms = map[string]platformSpec{
 		validate:      (*platform).validateWhatsApp,
 		identity:      identifier,
 		identityError: "invalid WAHA session name",
-		formats:       []string{"text", "link", "image"},
+		formats:       []string{"text", "link", "image", "poll"},
 		optionalVideo: true,
 		base:          func(c Config) string { return c.WAHA },
 		publish:       (*platform).whatsapp,

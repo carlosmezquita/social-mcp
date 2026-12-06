@@ -66,7 +66,7 @@ func preview(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	client := mcp.NewClient(&mcp.Implementation{Name: "social-mcp-preview", Version: "0.1.2"}, nil)
+	client := mcp.NewClient(&mcp.Implementation{Name: "social-mcp-preview", Version: "0.1.3"}, nil)
 	h := &http.Client{Transport: agentTransport{entry.Headers["Authorization"]}, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: entry.URL, HTTPClient: h}, nil)
 	if err != nil {

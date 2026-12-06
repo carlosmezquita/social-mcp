@@ -16,6 +16,10 @@ client=(npx --yes --package=@modelcontextprotocol/inspector@2.17.0 mcp-inspector
         --config "$dir/mcp.json" --server social-mcp --format json)
 "${client[@]}" --method tools/list > "$dir/tools.json"
 jq -e '.. | objects | select(.name? == "preview_post")' "$dir/tools.json" >/dev/null
+# Confirm the installed binary exposes polls on all three existing post tools.
+for tool in preview_post publish_now schedule_post; do
+  jq -e --arg tool "$tool" 'any(.. | objects | select(.name? == $tool) | .inputSchema | .. | objects; has("poll"))' "$dir/tools.json" >/dev/null
+done
 target='{"platform":"linkedin","account_id":"sample-linkedin","text":"My first Social MCP preview"}'
 "${client[@]}" --method tools/call --tool-name preview_post --tool-args-json "$target" > "$dir/result.json"
 jq -e '.. | objects | select(.text? == "My first Social MCP preview" and .target.account_id? == "sample-linkedin")' "$dir/result.json" >/dev/null

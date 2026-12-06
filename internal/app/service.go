@@ -49,6 +49,11 @@ func (a *Service) validate(ctx context.Context, p Principal, t Target) (Media, M
 	if (t.Platform == "whatsapp" && !chatID.MatchString(t.Recipient)) || (t.Platform != "whatsapp" && (t.Recipient != "" || t.Preview != nil || t.Custom != nil)) {
 		return Media{}, Media{}, invalid("recipient and preview fields apply to WhatsApp only")
 	}
+	if t.Poll != nil {
+		if err := validatePoll(t); err != nil {
+			return Media{}, Media{}, err
+		}
+	}
 	if err := validateMentionIDs(t); err != nil {
 		return Media{}, Media{}, err
 	}

@@ -6,7 +6,7 @@ on:
       release:
         description: Published version to install from GitHub Releases
         required: true
-        default: v0.1.2
+        default: v0.1.3
 permissions:
   contents: read
 jobs:
