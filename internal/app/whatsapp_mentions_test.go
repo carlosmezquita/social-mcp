@@ -23,7 +23,7 @@ func TestMentionValidation(t *testing.T) {
 		{"whatsapp", groupRecipient, "literal @all", nil, true},
 		{"whatsapp", testRecipient, "hi @123", []string{"123@c.us"}, false},
 		{"instagram", "", "hi @123", []string{"123@c.us"}, false},
-		{"whatsapp", groupRecipient, "@12345 / foo@123 / https://example.com/@123", []string{"123@c.us"}, false},
+		{"whatsapp", groupRecipient, "@12345 / foo@123 / https://example.com/@123", []string{"123@c.us"}, true},
 		{"whatsapp", groupRecipient, "hi @123", []string{"all", "123@lid"}, false},
 		{"whatsapp", groupRecipient, "hi @123", []string{"123@lid", "123@c.us"}, false},
 		{"whatsapp", groupRecipient, "hi @123", []string{"123@g.us"}, false},
@@ -77,12 +77,25 @@ func TestWhatsAppGroupMentionRoutes(t *testing.T) {
 	}
 	video := photo
 	video.MIME = "video/mp4"
+	simple := base
+	simple.Text = "Thanks for helping!"
+	mixed := base
+	mixed.Text = "Thanks @44123!"
+	protected := base
+	protected.Text = "foo@44123 https://example.com/@888 @441234"
+	canonical := base
+	canonical.Text = "Hi @777 and @888!"
 	for _, c := range []struct {
 		t               Target
 		m               Media
 		path, key, text string
 		want            []any
 	}{
+		{simple, Media{}, "/api/sendText", "text", "@777 @888 Thanks for helping!", []any{"777@lid", "888@lid"}},
+		{simple, photo, "/api/sendImage", "caption", "@777 @888 Thanks for helping!", []any{"777@lid", "888@lid"}},
+		{mixed, Media{}, "/api/sendText", "text", "@888 Thanks @777!", []any{"777@lid", "888@lid"}},
+		{protected, Media{}, "/api/sendText", "text", "@777 @888 foo@44123 https://example.com/@888 @441234", []any{"777@lid", "888@lid"}},
+		{canonical, Media{}, "/api/sendText", "text", "Hi @777 and @888!", []any{"777@lid", "888@lid"}},
 		{base, Media{}, "/api/sendText", "text", "Hi @777 and @888!", []any{"777@lid", "888@lid"}},
 		{link, Media{}, "/api/sendText", "text", "Hi @777 and @888! https://example.com/info", []any{"777@lid", "888@lid"}},
 		{base, photo, "/api/sendImage", "caption", "Hi @777 and @888!", []any{"777@lid", "888@lid"}},
@@ -114,7 +127,12 @@ func TestWhatsAppGroupMentionRoutes(t *testing.T) {
 	if _, e := wa.whatsapp(t.Context(), Delivery{Target: missing}, a.C.Accounts["wa"], Media{}, Media{}); e == nil || len(posted) != before {
 		t.Fatal("nonmember should not send")
 	}
-	if lookups != 5 {
+	long := simple
+	long.Text = strings.Repeat("a", 4096)
+	if _, e := wa.whatsapp(t.Context(), Delivery{Target: long}, a.C.Accounts["wa"], Media{}, Media{}); e == nil || len(posted) != before {
+		t.Fatal("overlong tagged text must not send")
+	}
+	if lookups != 11 {
 		t.Fatalf("%d membership checks", lookups)
 	}
 	base.Custom = &Preview{Title: "card"}
@@ -122,7 +140,7 @@ func TestWhatsAppGroupMentionRoutes(t *testing.T) {
 		t.Fatal("unsupported custom card accepted")
 	}
 	base.Custom = nil
-	req := Request{Key: "group-mention-future", At: time.Now().Add(time.Hour).Format(time.RFC3339), Targets: []Target{base}}
+	req := Request{Key: "group-mention-future", At: time.Now().Add(time.Hour).Format(time.RFC3339), Targets: []Target{simple}}
 	ds, e := a.submit(t.Context(), p, req, true)
 	if e != nil {
 		t.Fatal(e)

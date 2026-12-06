@@ -17,7 +17,7 @@ docker pull "$image"
 case "$(read_setting WAHA_PHOTO_PROFILE)" in
   ""|phone)
     base_id=$(docker image inspect --format '{{.Id}}' "$image")
-    patch_id=$(cat "$project/deployments/waha-photo/"{Dockerfile,default.patch} | sha256sum | cut -c1-16)
+    patch_id=$(cat "$project/deployments/waha-photo/"{Dockerfile,default.patch,native-all.patch,waha-native-all.patch} | sha256sum | cut -c1-16)
     photo_image="social-mcp-waha:phone-${base_id:7:16}-$patch_id"
     docker build --build-arg "WAHA_BASE=$image" --tag "$photo_image" "$project/deployments/waha-photo"
     image=$photo_image

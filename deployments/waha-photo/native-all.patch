@@ -1,0 +1,84 @@
+--- a/src/server/messages.go
++++ b/src/server/messages.go
+@@ -76,7 +76,12 @@
+ 		}
+ 	}
+ 
+-	if len(req.GetMentions()) > 0 {
++	if len(req.GetMentions()) == 1 && req.GetMentions()[0] == "all" {
++		contextInfo, req.Text, err = nativeMentionAll(jid, contextInfo, req.Text)
++		if err != nil {
++			return nil, err
++		}
++	} else if len(req.GetMentions()) > 0 {
+ 		contextInfo = cli.PopulateContextInfoWithMentions(contextInfo, req.GetMentions())
+ 	}
+ 
+--- /dev/null
++++ b/src/server/native_all.go
+@@ -0,0 +1,30 @@
++package server
++
++import (
++	"go.mau.fi/whatsmeow/proto/waE2E"
++	"go.mau.fi/whatsmeow/types"
++	"google.golang.org/grpc/codes"
++	"google.golang.org/grpc/status"
++	"google.golang.org/protobuf/proto"
++	"regexp"
++)
++
++var allToken = regexp.MustCompile(`(^|[[:space:]])@all($|[[:space:]!?,.:;])`)
++
++func nativeMentionAll(jid types.JID, ctx *waE2E.ContextInfo, text string) (*waE2E.ContextInfo, string, error) {
++	if jid.Server != types.GroupServer {
++		return nil, text, status.Error(codes.InvalidArgument, "all requires a group")
++	}
++	if ctx == nil {
++		ctx = &waE2E.ContextInfo{}
++	}
++	ctx.NonJIDMentions = proto.Uint32(1)
++	if !allToken.MatchString(text) {
++		if text == "" {
++			text = "@all"
++		} else {
++			text = "@all " + text
++		}
++	}
++	return ctx, text, nil
++}
+--- /dev/null
++++ b/src/server/native_all_test.go
+@@ -0,0 +1,32 @@
++package server
++
++import (
++	"go.mau.fi/whatsmeow/proto/waE2E"
++	"go.mau.fi/whatsmeow/types"
++	"google.golang.org/protobuf/proto"
++	"testing"
++)
++
++func TestNativeAll(t *testing.T) {
++	for _, c := range []struct{ input, want string }{{"Hello @all!", "Hello @all!"}, {"Update", "@all Update"}, {"", "@all"}, {"me@all.com", "@all me@all.com"}} {
++		ctx, txt, err := nativeMentionAll(types.NewJID("123", types.GroupServer), &waE2E.ContextInfo{StanzaID: proto.String("keep")}, c.input)
++		if err != nil || txt != c.want {
++			t.Fatal(txt, err)
++		}
++		wire, err := proto.Marshal(&waE2E.ExtendedTextMessage{Text: &txt, ContextInfo: ctx})
++		if err != nil {
++			t.Fatal(err)
++		}
++		var decoded waE2E.ExtendedTextMessage
++		if err := proto.Unmarshal(wire, &decoded); err != nil {
++			t.Fatal(err)
++		}
++		got := decoded.GetContextInfo()
++		if got.GetNonJIDMentions() != 1 || len(got.GetMentionedJID()) != 0 || got.GetStanzaID() != "keep" {
++			t.Fatal(got)
++		}
++	}
++	if _, _, err := nativeMentionAll(types.NewJID("123", types.DefaultUserServer), nil, "@all"); err == nil {
++		t.Fatal("non-group allowed")
++	}
++}

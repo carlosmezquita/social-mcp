@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Download the matching release. All installation and configuration happens on the host.
 set -euo pipefail
-version=v0.1.1
+version=v0.1.2
 url=https://github.com/carlosmezquita/social-mcp/releases/download/$version
 [[ $(uname -s) == Linux ]] || { echo 'Run setup on the target Linux server.' >&2; exit 1; }
 case $(uname -m) in

@@ -58,7 +58,7 @@ func (a *Service) capabilities(ctx context.Context, p Principal) []fields {
 }
 
 func (a *Service) mcp(limits *limiter) http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "social-mcp", Version: "0.1.1+mentions.1"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "social-mcp", Version: "0.1.2"}, nil)
 	a.registerImageUpload(server, limits)
 	addTool(server, "list_accounts", "List accounts in your scope and local authorization status.", true, func(ctx context.Context, p Principal, _ empty) ([]fields, error) {
 		return a.httpAccounts(ctx, p, false), nil

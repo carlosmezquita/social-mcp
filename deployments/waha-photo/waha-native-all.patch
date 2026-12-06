@@ -1,0 +1,74 @@
+--- a/dist/api/chatting.controller.js
++++ b/dist/api/chatting.controller.js
+@@ -37,7 +37,11 @@
+         const whatsapp = await this.manager.getWorkingSession(request.session);
+         if ((0, mentions_all_1.mentionsAll)(request)) {
+             (0, mentions_all_1.validateRequestMentions)(request);
+-            request.mentions = await whatsapp.resolveMentionsAll(request.chatId);
++            if (whatsapp.engine === 'GOWS') {
++                if (request.mentions.length !== 1) throw new Error('Use all by itself');
++            } else {
++                request.mentions = await whatsapp.resolveMentionsAll(request.chatId);
++            }
+         }
+         return whatsapp.sendText(request);
+     }
+@@ -45,7 +49,11 @@
+         const whatsapp = await this.manager.getWorkingSession(request.session);
+         if ((0, mentions_all_1.mentionsAll)(request)) {
+             (0, mentions_all_1.validateRequestMentions)(request);
+-            request.mentions = await whatsapp.resolveMentionsAll(request.chatId);
++            if (whatsapp.engine === 'GOWS') {
++                if (request.mentions.length !== 1) throw new Error('Use all by itself');
++            } else {
++                request.mentions = await whatsapp.resolveMentionsAll(request.chatId);
++            }
+         }
+         return whatsapp.sendImage(request);
+     }
+@@ -53,7 +61,11 @@
+         const whatsapp = await this.manager.getWorkingSession(request.session);
+         if ((0, mentions_all_1.mentionsAll)(request)) {
+             (0, mentions_all_1.validateRequestMentions)(request);
+-            request.mentions = await whatsapp.resolveMentionsAll(request.chatId);
++            if (whatsapp.engine === 'GOWS') {
++                if (request.mentions.length !== 1) throw new Error('Use all by itself');
++            } else {
++                request.mentions = await whatsapp.resolveMentionsAll(request.chatId);
++            }
+         }
+         return whatsapp.sendFile(request);
+     }
+@@ -65,7 +77,11 @@
+         const whatsapp = await this.manager.getWorkingSession(request.session);
+         if ((0, mentions_all_1.mentionsAll)(request)) {
+             (0, mentions_all_1.validateRequestMentions)(request);
+-            request.mentions = await whatsapp.resolveMentionsAll(request.chatId);
++            if (whatsapp.engine === 'GOWS') {
++                if (request.mentions.length !== 1) throw new Error('Use all by itself');
++            } else {
++                request.mentions = await whatsapp.resolveMentionsAll(request.chatId);
++            }
+         }
+         return whatsapp.sendVideo(request);
+     }
+--- a/dist/core/engines/gows/session.gows.core.js
++++ b/dist/core/engines/gows/session.gows.core.js
+@@ -657,7 +657,7 @@
+         const jid = await this.hooks.wid.chat.promise(request.chatId, 'sendText');
+         let mentions;
+         if (request.mentions) {
+-            mentions = await Promise.all(request.mentions.map((mention) => this.hooks.wid.mention.promise(mention, 'sendText')));
++            mentions = request.mentions.length === 1 && request.mentions[0] === 'all' ? ['all'] : await Promise.all(request.mentions.map((mention) => this.hooks.wid.mention.promise(mention, 'sendText')));
+         }
+         const message = new gows_1.messages.MessageRequest({
+             id: request.id,
+@@ -947,7 +947,7 @@
+         const participants = await this.prepareJidsForStatus(request.contacts);
+         let mentions;
+         if (request.mentions) {
+-            mentions = await Promise.all(request.mentions.map((mention) => this.hooks.wid.mention.promise(mention, 'sendMedia')));
++            mentions = request.mentions.length === 1 && request.mentions[0] === 'all' ? ['all'] : await Promise.all(request.mentions.map((mention) => this.hooks.wid.mention.promise(mention, 'sendMedia')));
+         }
+         const message = new gows_1.messages.MessageRequest({
+             id: request.id,

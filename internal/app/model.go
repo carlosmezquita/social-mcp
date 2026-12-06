@@ -34,7 +34,7 @@ func id() string {
 }
 
 type Target struct {
-	Mentions        []string `json:"mentions,omitempty" jsonschema:"WhatsApp group participant IDs (digits@c.us or digits@lid). Include @digits in text or caption. Use the single value all only when explicitly asked to tag the whole group. Plain text alone does not notify anyone."`
+	Mentions        []string `json:"mentions,omitempty" jsonschema:"WhatsApp group participant IDs (digits@c.us or digits@lid). Specify each person here once. Missing visible tags are added to the beginning of the text or caption. Inline @digits are optional. Use the single value all only when explicitly asked to tag the whole group. Plain text alone does not notify anyone."`
 	InstagramFormat string   `json:"instagram_format,omitempty" jsonschema:"Instagram placement: story for JPEG or MP4, feed for JPEG, or reel for MP4. Omit for automatic feed or Reel selection."`
 	Platform        string   `json:"platform"`
 	Account         string   `json:"account_id"`

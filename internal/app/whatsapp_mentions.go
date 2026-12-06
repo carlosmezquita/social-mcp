@@ -66,10 +66,6 @@ func validateMentionIDs(t Target) error {
 		}
 		seen[n] = n
 	}
-	_, found := rewriteTags(t.Text, seen)
-	if len(found) != len(seen) {
-		return invalid("include @ followed by each mentioned ID's digits as a separate tag in the text or caption")
-	}
 	return nil
 }
 func (p *platform) resolveMentions(ctx context.Context, ac Account, t Target) (string, []string, error) {
@@ -119,7 +115,37 @@ func (p *platform) resolveMentions(ctx context.Context, ac Account, t Target) (s
 			seen[canonical] = true
 		}
 	}
-	text, _ = rewriteTags(text, names)
+	// Keep explicitly positioned tags. Prefix only people who do not already
+	// have a visible tag, in the order supplied by the caller.
+	for _, id := range ids {
+		n, _, _ := strings.Cut(id, "@")
+		if _, exists := names[n]; !exists {
+			names[n] = n
+		}
+	}
+	text, found := rewriteTags(text, names)
+	positioned := map[string]bool{}
+	for n := range found {
+		positioned[names[n]] = true
+	}
+	var missing []string
+	for _, id := range ids {
+		n, _, _ := strings.Cut(id, "@")
+		if !positioned[n] {
+			missing = append(missing, "@"+n)
+		}
+	}
+	if len(missing) > 0 {
+		prefix := strings.Join(missing, " ")
+		if text == "" {
+			text = prefix
+		} else {
+			text = prefix + " " + text
+		}
+	}
+	if utf8.RuneCountInString(text) > 4096 {
+		return "", nil, invalid("platform text length limit exceeded after formatting mentions")
+	}
 	return text, ids, nil
 }
 
