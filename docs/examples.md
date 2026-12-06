@@ -2,7 +2,9 @@
 
 Connect the agent to `https://social.example.com/mcp`. Examples use the aliases `linkedin`, `x`, `instagram` and `wa`. Set unique, stable idempotency keys per intended campaign and reuse them on retries. Replace sample recipients with IDs in your scope. When copying a scheduled example, choose a future RFC3339 time including its explicit offset. For daylight saving transitions, give the intended offset or an unambiguous UTC timestamp with `Z`.
 
-To upload media, send JPEG, PNG or MP4 bytes using the same principal that will publish.
+For a private MCP client such as Grok, call `upload_image` with a direct image URL (for example `{"image_url":"https://example.com/poster.jpg"}`) or with `data_base64` containing the actual JPEG or PNG bytes encoded as standard base64. A URL lets the server fetch the image once without carrying the bytes in the tool arguments. URL fetches follow the configured public preview host policy. The decoded file limit is 5 MiB. Use the returned `media_id` in a `preview_post` target, then reuse it for the intended delivery under the same principal. A client needs access to the image bytes or a fetchable image URL to upload a chat attachment.
+
+For clients with REST access, send JPEG, PNG or MP4 bytes using the same principal that will publish.
 
 ```bash
 curl -fsS https://social.example.com/api/media \
