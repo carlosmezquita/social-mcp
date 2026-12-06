@@ -33,19 +33,25 @@ func id() string {
 	return hex.EncodeToString(b[:])
 }
 
+type WhatsAppPoll struct {
+	Question        string   `json:"question" jsonschema:"Question shown at the top of the WhatsApp poll."`
+	Options         []string `json:"options" jsonschema:"Two to twelve distinct choices in display order."`
+	MultipleAnswers bool     `json:"multiple_answers,omitempty" jsonschema:"Set true to allow more than one choice. Defaults to false."`
+}
 type Target struct {
-	Mentions        []string `json:"mentions,omitempty" jsonschema:"WhatsApp group participant IDs (digits@c.us or digits@lid). Specify each person here once. Missing visible tags are added to the beginning of the text or caption. Inline @digits are optional. Use the single value all only when explicitly asked to tag the whole group. Plain text alone does not notify anyone."`
-	InstagramFormat string   `json:"instagram_format,omitempty" jsonschema:"Instagram placement: story for JPEG or MP4, feed for JPEG, or reel for MP4. Omit for automatic feed or Reel selection."`
-	Platform        string   `json:"platform"`
-	Account         string   `json:"account_id"`
-	Recipient       string   `json:"recipient_id,omitempty"`
-	Text            string   `json:"text,omitempty"`
-	URL             string   `json:"url,omitempty"`
-	LinkTitle       string   `json:"link_title,omitempty"`
-	LinkDescription string   `json:"link_description,omitempty"`
-	MediaID         string   `json:"media_id,omitempty"`
-	Preview         *bool    `json:"link_preview,omitempty"`
-	Custom          *Preview `json:"custom_preview,omitempty"`
+	Poll            *WhatsAppPoll `json:"poll,omitempty" jsonschema:"Native WhatsApp poll. Supply question and options instead of text, media or a link. Use with preview_post, publish_now or schedule_post."`
+	Mentions        []string      `json:"mentions,omitempty" jsonschema:"WhatsApp group participant IDs (digits@c.us or digits@lid). Specify each person here once. Missing visible tags are added to the beginning of the text or caption. Inline @digits are optional. Use the single value all only when explicitly asked to tag the whole group. Plain text alone does not notify anyone."`
+	InstagramFormat string        `json:"instagram_format,omitempty" jsonschema:"Instagram placement: story for JPEG or MP4, feed for JPEG, or reel for MP4. Omit for automatic feed or Reel selection."`
+	Platform        string        `json:"platform"`
+	Account         string        `json:"account_id"`
+	Recipient       string        `json:"recipient_id,omitempty"`
+	Text            string        `json:"text,omitempty"`
+	URL             string        `json:"url,omitempty"`
+	LinkTitle       string        `json:"link_title,omitempty"`
+	LinkDescription string        `json:"link_description,omitempty"`
+	MediaID         string        `json:"media_id,omitempty"`
+	Preview         *bool         `json:"link_preview,omitempty"`
+	Custom          *Preview      `json:"custom_preview,omitempty"`
 }
 type Preview struct {
 	Title       string `json:"title"`

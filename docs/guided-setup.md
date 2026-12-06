@@ -7,7 +7,7 @@ Use a fresh **Ubuntu server with systemd**, on AMD64 or ARM64. The default setup
 Run these commands **on the server**. The installer detects its processor and verifies the downloaded archive against the release's SHA-256 manifest.
 
 ```bash
-curl -fsSLo social-mcp-setup.sh https://github.com/carlosmezquita/social-mcp/releases/download/v0.1.2/setup.sh
+curl -fsSLo social-mcp-setup.sh https://github.com/carlosmezquita/social-mcp/releases/download/v0.1.3/setup.sh
 bash social-mcp-setup.sh
 ```
 

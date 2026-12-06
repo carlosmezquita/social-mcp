@@ -9,6 +9,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 type Chat struct {
@@ -83,6 +84,10 @@ func (p *platform) whatsapp(ctx context.Context, d Delivery, a Account, m, previ
 	}
 	path := "/api/sendText"
 	switch {
+	case t.Poll != nil:
+		path = "/api/sendPoll"
+		delete(payload, "text")
+		payload["poll"] = fields{"name": t.Poll.Question, "options": t.Poll.Options, "multipleAnswers": t.Poll.MultipleAnswers}
 	case m.ID != "":
 		file, err := wahaFile(m)
 		if err != nil {
@@ -157,7 +162,31 @@ func (p *platform) ack(ctx context.Context, account Account, d Delivery) (fields
 	return fields{"message_id": d.ExternalID, "ack": reply.Ack, "ack_name": reply.AckName}, nil
 }
 
+func validatePoll(t Target) error {
+	v := t.Poll
+	if t.Platform != "whatsapp" || t.Text != "" || t.URL != "" || t.MediaID != "" || t.Preview != nil || t.Custom != nil || len(t.Mentions) > 0 || t.LinkTitle != "" || t.LinkDescription != "" || t.InstagramFormat != "" {
+		return invalid("a WhatsApp poll must be a standalone target without text, media, links or mentions")
+	}
+	if strings.TrimSpace(v.Question) == "" || utf8.RuneCountInString(v.Question) > 255 {
+		return invalid("poll question must be 1–255 characters")
+	}
+	if len(v.Options) < 2 || len(v.Options) > 12 {
+		return invalid("polls require 2–12 choices")
+	}
+	seen := map[string]bool{}
+	for _, o := range v.Options {
+		key := strings.ToLower(strings.TrimSpace(o))
+		if key == "" || utf8.RuneCountInString(o) > 100 || seen[key] {
+			return invalid("poll choices must be distinct, nonblank, and at most 100 characters each")
+		}
+		seen[key] = true
+	}
+	return nil
+}
 func (p *platform) validateWhatsApp(t Target, m Media) error {
+	if t.Poll != nil {
+		return validatePoll(t)
+	}
 	text := bodyText(t)
 	size := int64(MaxMedia)
 	if strings.HasPrefix(m.MIME, "image/") {

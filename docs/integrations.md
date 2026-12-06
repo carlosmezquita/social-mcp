@@ -16,6 +16,16 @@ Send a test link from an approved HTTPS hostname to a consenting test chat. Choo
 
 If you already know automatic extraction fails for that page, supply `custom_preview` with a title, description and optionally an uploaded thumbnail. The worker uses the custom endpoint as the one publishing call for that delivery. After a message was accepted, changing its preview would require a separate intentional send. The service fetches the first link’s Open Graph title and cover at send time for automatic previews. Set WAHA_PUBLIC_OG_PREVIEWS=1 to accept public HTTPS links without per-domain configuration. Page, image and redirect connections use public IPv4 destinations on port 443. Images are bounded, decoded and converted to JPEG. If metadata or a supported cover is unavailable in public-preview mode, the scheduler retries preview preparation before sending and records a failure if retries are exhausted. Fresh installations enable public previews. Set WAHA_PUBLIC_OG_PREVIEWS=0 and configure WAHA_PREVIEW_HOSTS to restrict initial preview domains. The WAHA container's bridge rules restrict private-network and host access from GOWS, including redirected connections.
 
+### WhatsApp polls
+
+Pass a standalone `poll` on a WhatsApp target in `preview_post`, `publish_now` or `schedule_post`. For example:
+
+```json
+{"platform":"whatsapp","account_id":"wa","recipient_id":"1234-5678@g.us","poll":{"question":"Which day works?","options":["Tuesday","Thursday"],"multiple_answers":false}}
+```
+
+Omit `multiple_answers` for a single choice or set it to `true` to allow multiple choices. Previewing never sends a poll. Publishing and scheduling use the same recipient permissions and idempotency keys as other posts.
+
 ### Tagging people in a WhatsApp group
 
 Supply the group as `recipient_id`. To tag one person, put their WhatsApp ID in the target's `mentions` array once. For example, use `"text": "Thanks for helping!"` and `"mentions": ["441234567890@c.us"]`. The MCP adds a visible tag before the text or photo/video caption. To choose its position, include `@441234567890` inline. The MCP keeps that placement. With several people, missing tags appear at the beginning in list order. A group member's `@lid` ID works the same way. Use a known ID, and ask for it if you only know the person's display name. The gateway checks group membership for individual tags at preview and delivery, and converts phone aliases to the group's participant IDs.
