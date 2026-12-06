@@ -49,6 +49,9 @@ func (a *Service) validate(ctx context.Context, p Principal, t Target) (Media, M
 	if (t.Platform == "whatsapp" && !chatID.MatchString(t.Recipient)) || (t.Platform != "whatsapp" && (t.Recipient != "" || t.Preview != nil || t.Custom != nil)) {
 		return Media{}, Media{}, invalid("recipient and preview fields apply to WhatsApp only")
 	}
+	if err := validateMentionIDs(t); err != nil {
+		return Media{}, Media{}, err
+	}
 	if len(t.Text) > 40000 || len(t.URL) > 2048 || (t.URL != "" && !validURL(t.URL)) {
 		return Media{}, Media{}, invalid("invalid text length or HTTPS URL")
 	}

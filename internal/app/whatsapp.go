@@ -70,8 +70,17 @@ func (p *platform) whatsapp(ctx context.Context, d Delivery, a Account, m, previ
 		return Result{}, err
 	}
 	t := d.Target
-	text := bodyText(t)
+	text, mentions, err := p.resolveMentions(ctx, a, t)
+	if err != nil {
+		if errors.Is(err, ErrInvalid) {
+			return Result{}, fail("permanent", err.Error())
+		}
+		return Result{}, err
+	}
 	payload := fields{"session": a.Session, "chatId": t.Recipient, "text": text}
+	if len(mentions) > 0 {
+		payload["mentions"] = mentions
+	}
 	path := "/api/sendText"
 	switch {
 	case m.ID != "":
@@ -100,8 +109,12 @@ func (p *platform) whatsapp(ctx context.Context, d Delivery, a Account, m, previ
 		p.app.Log.Info("requested WhatsApp custom preview", "delivery", d.ID)
 	default:
 		enabled := urlInText.MatchString(text) && (t.Preview == nil || *t.Preview)
+		if len(mentions) > 0 && !mentionLinkPreviewAllowed(text, p.app.C.PreviewHosts) {
+			enabled = false
+		}
 		payload["linkPreview"], payload["linkPreviewHighQuality"] = enabled, enabled
-		if enabled {
+		// GOWS drops mentions on its custom-preview endpoint. Its native sendText path supports both.
+		if enabled && len(mentions) == 0 {
 			link := strings.TrimRight(urlInText.FindString(text), ".,!?;:)]}")
 			if t.URL != "" {
 				link = t.URL
@@ -124,7 +137,7 @@ func (p *platform) whatsapp(ctx context.Context, d Delivery, a Account, m, previ
 	var reply struct {
 		ID string `json:"id"`
 	}
-	_, err := p.json(ctx, http.MethodPost, path, "", payload, &reply, true)
+	_, err = p.json(ctx, http.MethodPost, path, "", payload, &reply, true)
 	return confirmed(reply.ID, err)
 }
 
@@ -152,6 +165,9 @@ func (p *platform) validateWhatsApp(t Target, m Media) error {
 	}
 	if m.MIME == "video/mp4" {
 		size = 16 << 20
+	}
+	if len(t.Mentions) > 0 && m.ID == "" && t.Preview != nil && *t.Preview && !mentionLinkPreviewAllowed(text, p.app.C.PreviewHosts) {
+		return invalid("tagged messages can request native previews only for approved hosts; omit link_preview or set it to false to send the link without a card")
 	}
 	if t.Custom == nil && m.ID == "" && (t.Preview == nil || *t.Preview) {
 		for _, raw := range urlInText.FindAllString(text, -1) {

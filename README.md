@@ -26,11 +26,11 @@ The first build downloads its dependencies. The demo itself runs on loopback ins
 On a fresh Ubuntu server with systemd, download the tagged installer and run it. It selects the AMD64 or ARM64 binary, verifies the checksum, starts a persistent service and makes the first `preview_post` call with a read-only MCP client.
 
 ```bash
-curl -fsSLo social-mcp-setup.sh https://github.com/carlosmezquita/social-mcp/releases/download/v0.1.1/setup.sh
+curl -fsSLo social-mcp-setup.sh https://github.com/carlosmezquita/social-mcp/releases/download/v0.1.2/setup.sh
 bash social-mcp-setup.sh
 ```
 
-Press Enter through the prompts for a local preview. To connect your own MCP client or add social accounts, follow the [guided setup](docs/guided-setup.md). [Linux downloads and checksums](https://github.com/carlosmezquita/social-mcp/releases/tag/v0.1.1)
+Press Enter through the prompts for a local preview. To connect your own MCP client or add social accounts, follow the [guided setup](docs/guided-setup.md). [Linux downloads and checksums](https://github.com/carlosmezquita/social-mcp/releases/tag/v0.1.2)
 
 ## Connect real accounts
 

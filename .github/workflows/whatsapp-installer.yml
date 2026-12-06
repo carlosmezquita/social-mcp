@@ -5,6 +5,7 @@ on:
       - 'deployments/waha-photo/**'
       - 'deployments/waha.env.example'
       - 'scripts/install-waha.sh'
+      - 'tests/whatsapp-mentions.cjs'
       - 'scripts/init-config.py'
       - '.github/workflows/whatsapp-installer.yml'
 permissions:
@@ -28,3 +29,6 @@ jobs:
           image=$(sudo docker inspect -f '{{.Config.Image}}' social-waha)
           [[ "$image" == social-mcp-waha:phone-* ]]
           [[ "$(sudo docker port social-waha 3000/tcp)" == 127.0.0.1:3000 ]]
+          sudo docker run --rm --network none --workdir /app \
+            --mount "type=bind,src=$PWD/tests/whatsapp-mentions.cjs,dst=/app/test-mentions.cjs,readonly" \
+            --entrypoint node "$image" /app/test-mentions.cjs
