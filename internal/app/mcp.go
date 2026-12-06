@@ -56,8 +56,9 @@ func (a *Service) capabilities(ctx context.Context, p Principal) []fields {
 	return rows
 }
 
-func (a *Service) mcp() http.Handler {
+func (a *Service) mcp(limits *limiter) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "social-mcp", Version: "0.1.0"}, nil)
+	a.registerImageUpload(server, limits)
 	addTool(server, "list_accounts", "List accounts in your scope and local authorization status.", true, func(ctx context.Context, p Principal, _ empty) ([]fields, error) {
 		return a.httpAccounts(ctx, p, false), nil
 	})
@@ -116,7 +117,7 @@ func (a *Service) mcp() http.Handler {
 		}
 		return a.whatsAppAck(ctx, ds[0])
 	})
-	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true})
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, MaxRequestBodyBytes: maxMCPBody})
 }
 
 func (a *Service) whatsAppAck(ctx context.Context, d Delivery) (fields, error) {

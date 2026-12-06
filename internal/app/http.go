@@ -156,7 +156,8 @@ func (a *Service) HTTP() http.Handler {
 			}
 		}
 	}
-	mcpHandler := a.mcp()
+	limits := &limiter{windows: map[string]rateWindow{}}
+	mcpHandler := a.mcp(limits)
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		// The outer handler has checked the original Host and Origin. The SDK
 		// sees the upstream loopback authority and keeps its rebinding check.
@@ -283,7 +284,6 @@ func (a *Service) HTTP() http.Handler {
 		respond(w, http.StatusCreated, m, err)
 	}))
 	u, _ := url.Parse(a.C.Public)
-	limits := &limiter{windows: map[string]rateWindow{}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-store")
@@ -308,7 +308,6 @@ func (a *Service) HTTP() http.Handler {
 		if path == "/api/media" && r.Method == http.MethodPost {
 			capBytes = MaxMedia + 1
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, capBytes)
 		public := path == "/healthz" || path == "/readyz" || path == "/connect/browser" || strings.HasPrefix(path, "/public/media/") || strings.HasPrefix(path, "/oauth/") || path == "/.well-known/oauth-protected-resource/mcp" || path == "/.well-known/oauth-protected-resource"
 		if !public {
 			// The transport peer is trusted only as loopback. Ignore caller-supplied forwarding headers.
@@ -328,17 +327,21 @@ func (a *Service) HTTP() http.Handler {
 				http.Error(w, "authorization required", http.StatusUnauthorized)
 				return
 			}
-			budget := 120
+			budget, key := 120, "requests:"+p.ID
 			if path == "/api/media" {
-				budget = 12
+				budget, key = uploadsPerMinute, "upload:"+p.ID
 			}
-			if !limits.allow(p.ID+":"+strconv.Itoa(budget), budget) {
+			if !limits.allow(key, budget) {
 				w.Header().Set("Retry-After", "60")
 				http.Error(w, "rate limit", http.StatusTooManyRequests)
 				return
 			}
+			if path == "/mcp" && r.Method == http.MethodPost && p.Publish && len(p.Accounts) > 0 {
+				capBytes = maxMCPBody
+			}
 			r = r.WithContext(context.WithValue(r.Context(), actorKey{}, p))
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, capBytes)
 		mux.ServeHTTP(w, r)
 	})
 }
