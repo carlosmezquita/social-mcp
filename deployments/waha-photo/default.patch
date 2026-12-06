@@ -1,0 +1,195 @@
+diff --git a/src/media/phone_photo.go b/src/media/phone_photo.go
+new file mode 100644
+index 0000000..31a2cec
+--- /dev/null
++++ b/src/media/phone_photo.go
+@@ -0,0 +1,47 @@
++package media
++
++import (
++	"bytes"
++	"errors"
++	"github.com/h2non/bimg"
++	"image"
++	"image/color"
++	"image/draw"
++	"image/jpeg"
++	"image/png"
++)
++
++// PhonePhoto matches the baseline JPEG profile measured on the reference phone.
++// Resize via libvips, then encode using Go JPEG's 4:2:0 sampling at quality 92.
++func PhonePhoto(src []byte) (photo, thumb []byte, err error) {
++	if len(src) > 8<<20 || !(bytes.HasPrefix(src, []byte{255, 216}) || bytes.HasPrefix(src, []byte("\x89PNG\r\n\x1a\n")) && !bytes.Contains(src, []byte("acTL"))) {
++		return nil, nil, errors.New("unsupported photo")
++	}
++	sz, e := CurrentSize(src)
++	if e != nil || sz.Width == 0 || sz.Height == 0 || uint64(sz.Width)*uint64(sz.Height) > 32_000_000 {
++		return nil, nil, errors.New("unsupported dimensions")
++	}
++	encode := func(edge int) ([]byte, error) {
++		s := SizeWithEdgeLimit(sz, edge)
++		raster, e := bimg.NewImage(src).Process(bimg.Options{Width: max(1, int(s.Width)), Height: max(1, int(s.Height)), Type: bimg.PNG, StripMetadata: true})
++		if e != nil {
++			return nil, e
++		}
++		im, e := png.Decode(bytes.NewReader(raster))
++		if e != nil {
++			return nil, e
++		}
++		flat := image.NewRGBA(im.Bounds())
++		draw.Draw(flat, flat.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
++		draw.Draw(flat, flat.Bounds(), im, im.Bounds().Min, draw.Over)
++		var out bytes.Buffer
++		e = jpeg.Encode(&out, flat, &jpeg.Options{Quality: 92})
++		return out.Bytes(), e
++	}
++	photo, err = encode(1600)
++	if err != nil {
++		return nil, nil, err
++	}
++	thumb, err = encode(100)
++	return
++}
+diff --git a/src/media/phone_photo_test.go b/src/media/phone_photo_test.go
+new file mode 100644
+index 0000000..478f2aa
+--- /dev/null
++++ b/src/media/phone_photo_test.go
+@@ -0,0 +1,37 @@
++package media
++
++import (
++	"bytes"
++	"image"
++	"image/jpeg"
++	"image/png"
++	"testing"
++)
++
++func TestPhonePhoto(t *testing.T) {
++	for _, c := range []struct{ w, h, x, y, tx, ty int }{{1800, 1080, 1600, 960, 100, 60}, {1080, 1800, 960, 1600, 60, 100}, {50, 30, 50, 30, 50, 30}} {
++		var b bytes.Buffer
++		png.Encode(&b, image.NewRGBA(image.Rect(0, 0, c.w, c.h)))
++		f, s, e := PhonePhoto(b.Bytes())
++		if e != nil {
++			t.Fatal(e)
++		}
++		for i, data := range [][]byte{f, s} {
++			im, e := jpeg.Decode(bytes.NewReader(data))
++			if e != nil {
++				t.Fatal(e)
++			}
++			ycc, ok := im.(*image.YCbCr)
++			if !ok || ycc.SubsampleRatio != image.YCbCrSubsampleRatio420 || !bytes.Contains(data, []byte{255, 192}) {
++				t.Fatal("unexpected JPEG encoding")
++			}
++			w, h := c.x, c.y
++			if i == 1 {
++				w, h = c.tx, c.ty
++			}
++			if im.Bounds().Dx() != w || im.Bounds().Dy() != h {
++				t.Fatalf("dimensions %v expected %dx%d", im.Bounds(), w, h)
++			}
++		}
++	}
++}
+diff --git a/src/server/chat_photo_test.go b/src/server/chat_photo_test.go
+new file mode 100644
+index 0000000..0b80cbe
+--- /dev/null
++++ b/src/server/chat_photo_test.go
+@@ -0,0 +1,40 @@
++package server
++
++import (
++	"bytes"
++	"go.mau.fi/whatsmeow/types"
++	"image"
++	"image/jpeg"
++	"image/png"
++	"testing"
++)
++
++func TestDefaultChatPhotoDestinations(t *testing.T) {
++	var buf bytes.Buffer
++	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1800, 1080))); err != nil {
++		t.Fatal(err)
++	}
++	for _, c := range []struct {
++		server  string
++		enabled bool
++	}{{types.DefaultUserServer, true}, {types.HiddenUserServer, true}, {types.GroupServer, true}, {types.NewsletterServer, false}, {"broadcast", false}} {
++		t.Run(c.server, func(t *testing.T) {
++			f, thumb, ok := prepareChatPhoto(types.NewJID("12345", c.server), buf.Bytes())
++			if ok != c.enabled {
++				t.Fatal(ok)
++			}
++			if !ok {
++				return
++			}
++			for _, v := range []struct {
++				b    []byte
++				w, h int
++			}{{f, 1600, 960}, {thumb, 100, 60}} {
++				d, e := jpeg.DecodeConfig(bytes.NewReader(v.b))
++				if e != nil || d.Width != v.w || d.Height != v.h {
++					t.Fatalf("expected %dx%d, got %v %v", v.w, v.h, d, e)
++				}
++			}
++		})
++	}
++}
+diff --git a/src/server/messages.go b/src/server/messages.go
+index 70cdd29..71b5018 100644
+--- a/src/server/messages.go
++++ b/src/server/messages.go
+@@ -329,6 +329,10 @@ func (s *Server) SendMessage(ctx context.Context, req *__.MessageRequest) (*__.M
+ 		var mediaType whatsmeow.MediaType
+ 		switch req.Media.Type {
+ 		case __.MediaType_IMAGE:
++			var phoneThumb []byte
++			if photo, thumb, ok := prepareChatPhoto(jid, req.Media.Content); ok {
++				req.Media.Content, req.Media.Mimetype, phoneThumb = photo, "image/jpeg", thumb
++			}
+ 			// Upload
+ 			mediaType = whatsmeow.MediaImage
+ 			mediaResponse, err = cli.UploadMedia(ctx, jid, req.Media.Content, mediaType)
+@@ -337,7 +341,10 @@ func (s *Server) SendMessage(ctx context.Context, req *__.MessageRequest) (*__.M
+ 			}
+ 
+ 			// Generate Thumbnail
+-			thumbnail, err := media.ImageThumbnail(req.Media.Content)
++			thumbnail := phoneThumb
++			if thumbnail == nil {
++				thumbnail, err = media.ImageThumbnail(req.Media.Content)
++			}
+ 			if err != nil {
+ 				cli.Log.Errorf("Failed to generate thumbnail: %v", err)
+ 			}
+@@ -362,6 +369,10 @@ func (s *Server) SendMessage(ctx context.Context, req *__.MessageRequest) (*__.M
+ 				MediaKey:      mediaResponse.MediaKey,
+ 				FileEncSHA256: mediaResponse.FileEncSHA256,
+ 			}
++			if phoneThumb != nil {
++				message.ImageMessage.MediaKeyTimestamp = proto.Int64(time.Now().Unix())
++				message.ImageMessage.ViewOnce = proto.Bool(false)
++			}
+ 			message.ImageMessage.ContextInfo = contextInfo
+ 		case __.MediaType_AUDIO:
+ 			mediaType = whatsmeow.MediaAudio
+@@ -865,3 +876,14 @@ func (s *Server) CancelEventMessage(ctx context.Context, req *__.CancelEventMess
+ 	}
+ 	return &msg, nil
+ }
++
++// All ordinary direct and group photos use the same encoder, irrespective of recipient.
++func prepareChatPhoto(jid types.JID, src []byte) ([]byte, []byte, bool) {
++	switch jid.Server {
++	case types.DefaultUserServer, types.HiddenUserServer, types.GroupServer:
++		photo, thumb, err := media.PhonePhoto(src)
++		return photo, thumb, err == nil
++	default:
++		return nil, nil, false
++	}
++}

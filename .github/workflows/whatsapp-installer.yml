@@ -1,0 +1,30 @@
+name: WhatsApp installer
+on:
+  pull_request:
+    paths:
+      - 'deployments/waha-photo/**'
+      - 'deployments/waha.env.example'
+      - 'scripts/install-waha.sh'
+      - 'scripts/init-config.py'
+      - '.github/workflows/whatsapp-installer.yml'
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install the default gateway without pairing a real account
+        run: |
+          sudo python3 scripts/init-config.py --origin https://social.example.com --output /etc/social-mcp --whatsapp
+          sudo bash scripts/install-waha.sh
+          image=$(sudo docker inspect -f '{{.Config.Image}}' social-waha)
+          [[ "$image" == social-mcp-waha:phone-* ]]
+          [[ "$(sudo docker port social-waha 3000/tcp)" == 127.0.0.1:3000 ]]
