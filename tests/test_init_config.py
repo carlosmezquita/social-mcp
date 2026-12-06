@@ -50,6 +50,7 @@ class FirstInstall(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.output.stat().st_mode), 0o700)
         app, gateway = self.settings("env"), self.settings("waha.env")
         self.assertTrue(app["WAHA_API_KEY"] == gateway["WAHA_API_KEY"])
+        self.assertEqual(gateway["WAHA_PHOTO_PROFILE"], "phone")
         secrets = [app["WAHA_API_KEY"], app["SOCIAL_AGENT_TOKEN"], app["SOCIAL_OPERATOR_TOKEN"],
                    app["CREDENTIAL_ENCRYPTION_KEY"], gateway["WAHA_DASHBOARD_PASSWORD"]]
         self.assertEqual(len(set(secrets)), 5)

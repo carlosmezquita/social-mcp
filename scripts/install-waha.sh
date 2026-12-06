@@ -13,6 +13,18 @@ password=$(read_setting WAHA_DASHBOARD_PASSWORD)
 docker_major=$(docker version --format '{{.Server.Version}}' | cut -d. -f1)
 [[ $docker_major =~ ^[0-9]+$ && $docker_major -ge 28 ]] || { echo 'Docker Engine 28 or newer is required for localhost-only published ports.' >&2; exit 1; }
 docker pull "$image"
+# Build and test the phone photo profile before touching a running gateway.
+case "$(read_setting WAHA_PHOTO_PROFILE)" in
+  ""|phone)
+    base_id=$(docker image inspect --format '{{.Id}}' "$image")
+    patch_id=$(cat "$project/deployments/waha-photo/"{Dockerfile,default.patch} | sha256sum | cut -c1-16)
+    photo_image="social-mcp-waha:phone-${base_id:7:16}-$patch_id"
+    docker build --build-arg "WAHA_BASE=$image" --tag "$photo_image" "$project/deployments/waha-photo"
+    image=$photo_image
+    ;;
+  stock) ;;
+  *) echo 'WAHA_PHOTO_PROFILE must be phone or stock.' >&2; exit 1 ;;
+esac
 install -d -m 0700 /var/lib/waha/sessions /var/lib/waha/media
 if ! docker network inspect social-waha >/dev/null 2>&1; then
   docker network create --driver bridge --ipv6=false --opt com.docker.network.bridge.name=br-social-waha social-waha >/dev/null

@@ -4,6 +4,10 @@
 
 Use the pinned public image `devlikeapro/waha:latest-2026.10.1` with `WHATSAPP_DEFAULT_ENGINE=GOWS`. For an ARM64 VPS use `devlikeapro/waha:arm-2026.10.1`. Features previously offered through Plus have been available in Core since 2026.6.1. WAHA is an unofficial WhatsApp connection and WhatsApp may restrict linked accounts. Only send to authorized destinations. [WAHA GOWS](https://waha.devlike.pro/docs/engines/gows/) · [WAHA Core availability](https://waha.devlike.pro/docs/how-to/waha-plus/) · [Published container tags](https://hub.docker.com/r/devlikeapro/waha/tags)
 
+The installer builds a gateway overlay for the pinned upstream GOWS revision. Ordinary WhatsApp photos in direct chats and groups use a baseline JPEG at quality 92 with 4:2:0 color sampling. The long edge is capped at 1600 pixels and the uncropped thumbnail at 100 pixels. The original upload remains unchanged in Social MCP. Unsupported images use the upstream path. Existing recipient permissions still apply. Videos, documents, link previews, statuses and newsletters keep their existing behavior.
+
+The first install needs network access and time to compile the gateway. If the base revision changes, the build stops before replacing the running gateway. Set `WAHA_PHOTO_PROFILE=stock` in `/etc/social-mcp/waha.env` to use the unmodified upstream image.
+
 Open an SSH tunnel from your computer using `ssh -L 3000:127.0.0.1:3000 your-vps`. Open `http://localhost:3000/dashboard`, enter the dashboard credentials and add the API key. Create or start the configured session with GOWS. In WhatsApp on your phone, open Linked devices and scan the session QR. Confirm the session shows `WORKING`. Discover exact recipient IDs through the dashboard or local WAHA API, add them to the client's scope, then verify them with `list_whatsapp_chats`. Use the returned ID, including its suffix. The MCP list filters to your configured allowlist. The operator should reapprove recipient scopes after replacing a linked WhatsApp number. [Dashboard](https://waha.devlike.pro/docs/how-to/dashboard/) · [WAHA Chats API](https://waha.devlike.pro/docs/how-to/chats/)
 
 ### Preview verification
